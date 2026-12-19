@@ -83,6 +83,7 @@ input:focus{border-color:var(--acc)}
 .status{position:absolute;top:0;left:0;right:0;bottom:0;z-index:30;background:rgba(16,36,26,.96);display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;font-size:20px;white-space:pre-line}
 #cmd{position:absolute;top:84px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.55);border-radius:28px;padding:8px 34px;text-align:center;font-weight:800;font-size:clamp(20px,3vw,40px);pointer-events:none}
 #cmd b{color:var(--acc);font-size:1.6em;margin-left:.2em}
+#lvTxt{font-weight:900;color:var(--acc);font-size:clamp(16px,2.2vw,28px)}
 #cmd small{display:block;font-size:.55em;color:var(--mut)}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#000c;color:#fff;padding:10px 18px;border-radius:999px;z-index:99;font-size:clamp(14px,1.6vw,20px);max-width:90vw;text-align:center}
 </style>
@@ -111,7 +112,7 @@ input:focus{border-color:var(--acc)}
 <div id="host" class="screen hidden">
   <canvas id="cv"></canvas>
   <div id="hud" class="hidden">
-    <div id="barWrap"><span class="ic">🧺</span><div id="bar"><div id="barFill"></div></div><span id="barTxt">0/0</span></div>
+    <div id="barWrap"><span class="ic">🧺</span><div id="bar"><div id="barFill"></div></div><span id="lvTxt"></span><span id="barTxt">0/0</span></div>
     <div id="roomTag">Kode <b id="tagCode">----</b></div>
   </div>
   <div id="flash" class="hidden"></div>
@@ -297,7 +298,7 @@ function startHost(){
   $('#btnSetup').onclick = backToLobby;
   $('#btnTarget').onclick = () => { TARGET = TARGET_OPTS[(TARGET_OPTS.indexOf(TARGET) + 1) % TARGET_OPTS.length]; updateLobbyUI(); updateHud(); broadcastState(); };
   $('#btnKbd').onclick = toggleKbd;
-  $('#btnMode').onclick = () => { MODE = {fruit:'huruf', huruf:'angka', angka:'lengkap', lengkap:'kumpul', kumpul:'fruit'}[MODE]; updateLobbyUI(); };
+  $('#btnMode').onclick = () => { MODE = {fruit:'huruf', huruf:'angka', angka:'lengkap', lengkap:'kumpul', kumpul:'tambah', tambah:'fruit'}[MODE]; updateLobbyUI(); };
   updateLobbyUI();
   openRoom();
   requestAnimationFrame(frame);
@@ -455,12 +456,13 @@ function updateLobbyUI(){
   $('#plist').innerHTML = arr.map(p => '<li>' + p.emoji + ' ' + esc(p.name) + (p === v ? ' 👑' : '') + (p.isKbd ? ' ⌨️' : '') + (p.dc ? ' 💤' : '') + '</li>').join('') || '<li class="empty">Belum ada pemain…</li>';
   $('#btnStart').disabled = arr.length === 0;
   $('#btnTarget').textContent = 'Target: ' + TARGET + ' 🍎';
-  $('#btnMode').textContent = 'Mode: ' + ({fruit:'🍎 Buah', huruf:'🔤 Huruf', angka:'🔢 Angka', lengkap:'🧩 Lengkapi', kumpul:'🧺 Kumpulkan'}[MODE]);
+  $('#btnMode').textContent = 'Mode: ' + ({fruit:'🍎 Buah', huruf:'🔤 Huruf', angka:'🔢 Angka', lengkap:'🧩 Lengkapi', kumpul:'🧺 Kumpulkan', tambah:'➕ Hitung'}[MODE]);
   $('#btnKbd').textContent = players.has('kbd') ? '– Keyboard (tes)' : '+ Keyboard (tes)';
 }
 function updateHud(){
   $('#barFill').style.width = Math.min(100, team / TARGET * 100) + '%';
   $('#barTxt').textContent = Math.min(team, TARGET) + '/' + TARGET;
+  $('#lvTxt').textContent = MODE === 'fruit' ? '' : 'Lv ' + lvl();
 }
 let flashT = 0;
 function flash(txt, ms){
@@ -473,7 +475,7 @@ function flash(txt, ms){
 function activePlayers(){ return [...players.values()].filter(p => !p.dc); }
 function startRound(){
   if(players.size === 0) return;
-  phase = 'play'; team = 0; playT = 0; fruits = []; spawnT = 1; bigT = 7;
+  phase = 'play'; team = 0; playT = 0; lastLv = 1; fruits = []; spawnT = 1; bigT = 7;
   players.forEach(p => { p.count = 0; });
   $('#cmd').classList.add('hidden');
   if(MODE !== 'fruit') nextRound(); else for(let i = 0; i < 4; i++) spawnFruit(false);
@@ -494,7 +496,7 @@ function win(){
   const par = TARGET * 4;
   const stars = playT <= par ? 3 : playT <= par * 1.6 ? 2 : 1;
   $('#stars').textContent = '⭐'.repeat(stars) + '☆'.repeat(3 - stars);
-  $('#resTxt').textContent = (MODE === 'lengkap' || MODE === 'kumpul' ? 'Kalian menyelesaikan ' + TARGET + ' tantangan bersama-sama!' : MODE === 'angka' ? 'Kalian menyelesaikan ' + TARGET + ' tantangan angka!' : MODE === 'huruf' ? 'Kalian menemukan ' + TARGET + ' huruf bersama-sama!' : 'Kalian mengumpulkan ' + TARGET + ' buah bersama-sama!');
+  $('#resTxt').textContent = (MODE === 'lengkap' || MODE === 'kumpul' || MODE === 'tambah' ? 'Kalian menyelesaikan ' + TARGET + ' tantangan bersama-sama!' : MODE === 'angka' ? 'Kalian menyelesaikan ' + TARGET + ' tantangan angka!' : MODE === 'huruf' ? 'Kalian menemukan ' + TARGET + ' huruf bersama-sama!' : 'Kalian mengumpulkan ' + TARGET + ' buah bersama-sama!');
   $('#resPlayers').innerHTML = [...players.values()].sort((a, b) => a.animal - b.animal).map(p => '<span>' + p.emoji + ' ' + p.count + '</span>').join('');
   $('#results').classList.remove('hidden');
   fruits = []; cheerAllT = 0; confT = 0;
@@ -562,7 +564,7 @@ function update(dt){
 
   if(phase === 'play'){
     playT += dt;
-    if(MODE === 'huruf' || MODE === 'lengkap'){ lettersTick(act, dt); } else if(MODE === 'kumpul'){ collectTick(act, dt); } else if(MODE === 'angka'){ numbersTick(act, dt); } else {
+    if(MODE === 'huruf' || MODE === 'lengkap' || MODE === 'tambah'){ lettersTick(act, dt); } else if(MODE === 'kumpul'){ collectTick(act, dt); } else if(MODE === 'angka'){ numbersTick(act, dt); } else {
     spawnT -= dt;
     if(spawnT <= 0){
       spawnT = 1.1;
@@ -670,17 +672,17 @@ function placeCard(ch){
   for(let k = 0; k < 80; k++){
     const x = 130 + Math.random() * (WORLD_W - 260), y = 190 + Math.random() * (WORLD_H - 330);
     if(act.some(p => Math.hypot(p.x - x, p.y - y) < 190) || fruits.some(f => Math.hypot(f.x - x, f.y - y) < 200)) continue;
-    fruits.push({id: ++fid, x, y, ch, hint: 0, shake: 0, cool: 0, born: T}); return;
+    fruits.push({id: ++fid, x, y, ch, lc: LC, hint: 0, shake: 0, cool: 0, born: T}); return;
   }
-  fruits.push({id: ++fid, x: 200 + Math.random() * 1200, y: 250 + Math.random() * 500, ch, hint: 0, shake: 0, cool: 0, born: T});
+  fruits.push({id: ++fid, x: 200 + Math.random() * 1200, y: 250 + Math.random() * 500, ch, lc: LC, hint: 0, shake: 0, cool: 0, born: T});
 }
 function newLetterRound(){
-  fruits = []; const L = Object.keys(WORDS), n = team < TARGET / 2 ? 3 : 4;
-  do{ want = L[Math.floor(Math.random() * L.length)]; }while(want === lastWant); lastWant = want;
+  fruits = []; const L = Object.keys(WORDS), n = [3,3,4,4,5][lvl() - 1];
+  do{ want = L[Math.floor(Math.random() * L.length)]; }while(want === lastWant); lastWant = want; LC = lvl() >= 4 && Math.random() < .6;
   const set = [want]; while(set.length < n){ const c = L[Math.floor(Math.random() * L.length)]; if(!set.includes(c)) set.push(c); }
   set.sort(() => Math.random() - .5).forEach(placeCard);
-  const el = $('#cmd'); el.innerHTML = 'Cari huruf <b>' + want + '</b><small>' + want + ' untuk ' + WORDS[want] + '</small>'; el.classList.remove('hidden');
-  sayNow('Cari huruf ' + want + '. ' + want + ' untuk ' + WORDS[want]);
+  const el = $('#cmd'); el.innerHTML = 'Cari huruf ' + (LC ? 'kecil ' : '') + '<b>' + (LC ? want.toLowerCase() : want) + '</b><small>' + want + ' untuk ' + WORDS[want] + '</small>'; el.classList.remove('hidden');
+  sayNow('Cari huruf ' + (LC ? 'kecil ' : '') + want + '. ' + want + ' untuk ' + WORDS[want]);
 }
 function lettersTick(act, dt){
   let hit = null;
@@ -689,7 +691,7 @@ function lettersTick(act, dt){
     if(f.cool > 0) return;
     const p = act.find(q => Math.hypot(q.x - f.x, q.y - f.y) < 75); if(!p) return;
     if(f.ch === want) hit = [f, p];
-    else { f.shake = .5; f.cool = 2; tone(260, .25, 'sine', .15, 0, -90); fruits.forEach(g => { if(g.ch === want) g.hint = 3; }); sayNow(wrongText(f)); }
+    else { f.shake = .5; f.cool = 2; tone(260, .25, 'sine', .15, 0, -90); if(++wrongN >= (lvl() >= 3 ? 2 : 1)) fruits.forEach(g => { if(g.ch === want) g.hint = 3; }); sayNow(wrongText(f)); }
   });
   if(hit){
     const f = hit[0], p = hit[1]; team += 1; p.count += 1;
@@ -708,12 +710,12 @@ function drawCard(f){
   ctx.fillStyle = gr; rr(ctx, -58, -62, 116, 124, 22); ctx.fill(); ctx.shadowBlur = 0;
   ctx.lineWidth = 8; ctx.strokeStyle = col; ctx.stroke();
   ctx.fillStyle = col; ctx.font = '900 74px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(/\d/.test(f.ch) ? f.ch : f.ch + f.ch.toLowerCase(), 0, -4);
+  ctx.fillText(/\d/.test(f.ch) ? f.ch : f.lc ? f.ch.toLowerCase() : f.ch + f.ch.toLowerCase(), 0, -4);
   ctx.restore();
 }
 
 /* ---------- Mode Angka + edukasi buah ---------- */
-const NUMW = ['nol','satu','dua','tiga','empat','lima','enam','tujuh','delapan','sembilan','sepuluh'];
+const NUMW = ['nol','satu','dua','tiga','empat','lima','enam','tujuh','delapan','sembilan','sepuluh','sebelas','dua belas','tiga belas','empat belas','lima belas','enam belas','tujuh belas','delapan belas','sembilan belas','dua puluh'];
 const FN = {'🍎':'apel merah','🍌':'pisang kuning','🍇':'anggur ungu','🍊':'jeruk oranye','🍓':'stroberi merah','🍒':'ceri merah','🍐':'pir hijau','🍑':'persik merah muda'};
 const nr = {kind: '', need: 0, cnt: 0}; let lastNum = 0;
 function placeFruitAt(e, wrong){
@@ -725,12 +727,11 @@ function placeFruitAt(e, wrong){
   fruits.push({id: ++fid, x, y, e, wrong: !!wrong, cool: 0, born: T, big: false, hold: 0, holders: 0});
 }
 function newNumberRound(){
-  fruits = []; const mx = team < TARGET / 2 ? 5 : 10;
-  nr.kind = team % 2 === 0 ? 'kenal' : 'hitung';
+  fruits = []; nr.kind = team % 2 === 0 ? 'kenal' : 'hitung'; const mx = nr.kind === 'kenal' ? [5,7,10,15,20][lvl() - 1] : [5,5,8,10,10][lvl() - 1];
   let n; do{ n = 1 + Math.floor(Math.random() * mx); }while(n === lastNum); lastNum = n;
   const el = $('#cmd');
   if(nr.kind === 'kenal'){
-    want = String(n); const set = [want], c = team < TARGET / 2 ? 3 : 4;
+    want = String(n); const set = [want], c = [3,3,4,4,5][lvl() - 1];
     while(set.length < c){ const v = String(1 + Math.floor(Math.random() * mx)); if(!set.includes(v)) set.push(v); }
     set.sort(() => Math.random() - .5).forEach(placeCard);
     el.innerHTML = 'Cari angka <b>' + n + '</b><small>' + NUMW[n] + '</small>';
@@ -738,7 +739,7 @@ function newNumberRound(){
   } else {
     nr.need = n; nr.cnt = 0;
     for(let i = 0; i < n; i++) placeFruitAt('🍎');
-    for(let i = 0; i < 2; i++) placeFruitAt('🍌', true);
+    for(let i = 0; i < (lvl() > 3 ? 4 : 2); i++) placeFruitAt('🍌', true);
     el.innerHTML = 'Kumpulkan <b>' + n + '</b> apel merah<small>Sudah 0</small>';
     sayNow('Kumpulkan ' + NUMW[n] + ' apel merah');
   }
@@ -755,7 +756,7 @@ function numbersTick(act, dt){
     const sm = $('#cmd small'); if(sm) sm.textContent = 'Sudah ' + nr.cnt;
     if(nr.cnt >= nr.need){
       team += 1; fruits = []; sfx.big(); sparkles(f.x, f.y, '#ff7ad9', 26);
-      if(team < TARGET){ sayNow('Hebat! ' + NUMW[nr.need] + ' apel'); setTimeout(() => { if(phase === 'play') newNumberRound(); }, 2000); }
+      if(team < TARGET){ sayNow('Hebat! ' + NUMW[nr.need] + ' apel'); setTimeout(() => { if(phase === 'play') nextRound(); }, 2000); }
       break;
     }
   }
@@ -763,26 +764,44 @@ function numbersTick(act, dt){
 
 /* ---------- Mode Lengkapi + Kumpulkan ---------- */
 const ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-const KATA = Object.values(WORDS).filter(w => !/\s/.test(w) && w.length <= 5).map(w => w.toUpperCase());
-let fillSay = '', fillFull = '';
-function nextRound(){ ({huruf: newLetterRound, angka: newNumberRound, lengkap: newFillRound, kumpul: newCollectRound}[MODE])(); }
+const K1 = ['IBU','BOLA','IKAN','TOPI','ROTI','SAPI','ULAR','AYAM','MATA','KAKI'], K2 = ['BUKU','MEJA','KUDA','BEBEK','DOMBA','ZEBRA','LAMPU','MOBIL'], K3 = ['PISANG','KUCING','WORTEL','SEPATU','GAJAH','JERUK'], K4 = ['SEKOLAH','KELINCI','BERUANG','SEMANGKA'];
+let fillSay = '', fillFull = '', LC = false, lastLv = 1, wrongN = 0;
+function lvl(){ return Math.min(5, 1 + Math.floor(team / Math.ceil(TARGET / 5))); }
+function nextRound(){
+  LC = false; wrongN = 0; const L = lvl();
+  if(L > lastLv){ lastLv = L; sfx.start(); flash('⭐ LEVEL ' + L + '!', 1300); }
+  ({huruf: newLetterRound, angka: newNumberRound, lengkap: newFillRound, kumpul: newCollectRound, tambah: newMathRound}[MODE])();
+}
 function praise(){
-  if(MODE === 'lengkap'){ const b = $('#cmd b'); if(b) b.textContent = fillFull; sayNow('Betul! ' + fillSay); }
+  if(MODE === 'lengkap' || MODE === 'tambah'){ const b = $('#cmd b'); if(b) b.textContent = fillFull; sayNow('Betul! ' + fillSay); }
   else sayNow('Betul! ' + (MODE === 'angka' ? NUMW[+want] : want + ' untuk ' + WORDS[want]));
 }
 function wrongText(f){
-  if(MODE === 'lengkap') return 'Belum tepat. Coba lagi';
+  if(MODE === 'lengkap' || MODE === 'tambah') return 'Belum tepat. Coba lagi';
   return 'Itu ' + (MODE === 'angka' || /\d/.test(f.ch) ? 'angka ' : 'huruf ') + f.ch + '. Ayo cari ' + want;
 }
 function pickOpts(pool, n){
-  const set = [want]; while(set.length < n){ const c = pool[Math.floor(Math.random() * pool.length)]; if(!set.includes(c)) set.push(c); }
+  const set = [want]; for(let g = 0; set.length < n && g < 300; g++){ const c = pool[Math.floor(Math.random() * pool.length)]; if(!set.includes(c)) set.push(c); }
   set.sort(() => Math.random() - .5).forEach(placeCard);
 }
 function newFillRound(){
-  fruits = []; const k = ['huruf', 'angka', 'kata'][team % 3], n = team < TARGET / 2 ? 3 : 4; let seq, idx, pool;
-  if(k === 'kata'){ const w = KATA[Math.floor(Math.random() * KATA.length)]; seq = w.split(''); idx = Math.floor(Math.random() * seq.length); pool = ABC.split(''); fillSay = w.toLowerCase(); }
-  else if(k === 'huruf'){ const st = Math.floor(Math.random() * 22); seq = ABC.slice(st, st + 4).split(''); idx = 1 + Math.floor(Math.random() * 3); pool = ABC.split(''); fillSay = seq.join(', '); }
-  else { const st = 1 + Math.floor(Math.random() * (team < TARGET / 2 ? 2 : 6)); seq = [0, 1, 2, 3].map(i => String(st + i)); idx = 1 + Math.floor(Math.random() * 3); pool = '123456789'.split(''); fillSay = seq.join(', '); }
+  fruits = []; LC = false;
+  const L = lvl(), k = ['huruf', 'angka', 'kata'][team % 3], n = [3,3,4,4,5][L - 1], R = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+  let seq, idx, pool;
+  if(k === 'kata'){
+    const KL = L === 1 ? K1 : L === 2 ? K1.concat(K2) : L === 3 ? K2.concat(K3) : K3.concat(K4), w = KL[R(0, KL.length - 1)];
+    seq = w.split(''); idx = R(0, seq.length - 1); pool = ABC.split(''); fillSay = w.toLowerCase();
+  } else if(k === 'huruf'){
+    const c = [[4,1,0],[4,1,0],[5,1,0],[4,1,1],[5,2,0]][L - 1], st = R(0, 25 - c[1] * (c[0] - 1));
+    seq = []; for(let i = 0; i < c[0]; i++) seq.push(ABC[st + i * c[1]]); if(c[2]) seq.reverse();
+    idx = R(1, seq.length - 2); pool = ABC.split(''); fillSay = seq.join(', ');
+  } else {
+    const c = [[4,1,5],[4,1,9],[5,2,10],[4,5,20],[5,1,10]][L - 1], st = L === 4 ? 5 * R(1, 3) : R(1, c[2] - c[1] * (c[0] - 1));
+    seq = []; for(let i = 0; i < c[0]; i++) seq.push(String(st + i * c[1])); if(L === 5) seq.reverse();
+    idx = R(1, seq.length - 2); fillSay = seq.join(', ');
+    const sv = +seq[idx]; pool = []; [-3,-2,-1,1,2,3].forEach(d => pool.push(String(sv + d * c[1]))); pool.push(String(sv + 1), String(sv - 1));
+    pool = pool.filter(x => +x > 0);
+  }
   want = seq[idx]; fillFull = seq.join(' ');
   pickOpts(pool, n);
   const el = $('#cmd');
@@ -790,13 +809,33 @@ function newFillRound(){
   el.classList.remove('hidden');
   sayNow(k === 'kata' ? 'Lengkapi kata ' + fillSay + '. Huruf apa yang hilang?' : 'Lengkapi: ' + seq.map((c, i) => i === idx ? 'titik titik' : c).join(', ') + '. ' + (k === 'huruf' ? 'Huruf' : 'Angka') + ' apa yang hilang?');
 }
+function newMathRound(){
+  fruits = []; LC = false;
+  const L = lvl(), n = [3,3,4,4,5][L - 1], R = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+  let a, b, res, sub = false, miss = false;
+  if(L <= 2){ const mx = L === 1 ? 5 : 10; a = R(1, mx - 1); b = R(1, mx - a); res = a + b; }
+  else if(L === 3){ res = R(4, 10); a = R(1, res - 1); b = res - a; miss = true; }
+  else if(L === 4){ sub = true; a = R(4, 10); b = R(1, a - 1); res = a - b; }
+  else if(Math.random() < .5){ a = R(6, 13); b = R(Math.max(2, 11 - a), 20 - a); res = a + b; }
+  else { sub = true; a = R(11, 20); b = R(2, a - 1); res = a - b; }
+  const sym = sub ? '−' : '+';
+  want = String(miss ? b : res);
+  const w = +want, pool = []; [-4,-3,-2,-1,1,2,3,4].forEach(d => { if(w + d >= 1) pool.push(String(w + d)); });
+  pickOpts(pool, n);
+  fillFull = a + ' ' + sym + ' ' + b + ' = ' + res;
+  fillSay = NUMW[a] + (sub ? ' kurang ' : ' tambah ') + NUMW[b] + ' sama dengan ' + NUMW[res];
+  const shown = miss ? a + ' + _ = ' + res : a + ' ' + sym + ' ' + b + ' = _';
+  const aid = L <= 2 ? '🍎'.repeat(a) + ' + ' + '🍎'.repeat(b) : 'Angka berapa yang cocok?';
+  const el = $('#cmd'); el.innerHTML = 'Hitung: <b>' + shown + '</b><small>' + aid + '</small>'; el.classList.remove('hidden');
+  sayNow(miss ? NUMW[a] + ' tambah berapa sama dengan ' + NUMW[res] + '?' : NUMW[a] + (sub ? ' kurang ' : ' tambah ') + NUMW[b] + ' sama dengan berapa?');
+}
 function newCollectRound(){
-  fruits = []; const num = team % 2 === 1, pool = (num ? '123456789' : ABC).split(''), k = team < TARGET / 2 ? 3 : 4;
+  fruits = []; const num = team % 2 === 1, pool = (num ? '123456789' : ABC).split(''), k = [3,3,4,4,5][lvl() - 1]; LC = !num && lvl() >= 4;
   want = pool[Math.floor(Math.random() * pool.length)]; nr.need = k; nr.cnt = 0;
   for(let i = 0; i < k; i++) placeCard(want);
-  pool.filter(c => c !== want).sort(() => Math.random() - .5).slice(0, 3).forEach(placeCard);
+  pool.filter(c => c !== want).sort(() => Math.random() - .5).slice(0, [2,3,3,4,4][lvl() - 1]).forEach(placeCard);
   const el = $('#cmd');
-  el.innerHTML = 'Kumpulkan semua ' + (num ? 'angka' : 'huruf') + ' <b>' + want + '</b><small>Sudah 0 dari ' + k + '</small>'; el.classList.remove('hidden');
+  el.innerHTML = 'Kumpulkan semua ' + (num ? 'angka' : 'huruf') + ' <b>' + (LC ? want.toLowerCase() : want) + '</b><small>Sudah 0 dari ' + k + '</small>'; el.classList.remove('hidden');
   sayNow('Kumpulkan semua ' + (num ? 'angka ' : 'huruf ') + want + '. Ada ' + NUMW[k]);
 }
 function collectTick(act, dt){
@@ -810,7 +849,7 @@ function collectTick(act, dt){
     const sm = $('#cmd small'); if(sm) sm.textContent = 'Sudah ' + nr.cnt + ' dari ' + nr.need;
     if(nr.cnt >= nr.need){
       team += 1; fruits = []; sfx.big(); sparkles(f.x, f.y, '#ff7ad9', 26);
-      if(team < TARGET){ sayNow('Hebat! Semua ' + want + ' sudah terkumpul'); setTimeout(() => { if(phase === 'play') newCollectRound(); }, 2000); }
+      if(team < TARGET){ sayNow('Hebat! Semua ' + want + ' sudah terkumpul'); setTimeout(() => { if(phase === 'play') nextRound(); }, 2000); }
       break;
     }
   }

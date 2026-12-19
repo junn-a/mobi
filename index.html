@@ -86,6 +86,16 @@ input:focus{border-color:var(--acc)}
 #lvTxt{font-weight:900;color:var(--acc);font-size:clamp(16px,2.2vw,28px)}
 #cmd small{display:block;font-size:.55em;color:var(--mut)}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#000c;color:#fff;padding:10px 18px;border-radius:999px;z-index:99;font-size:clamp(14px,1.6vw,20px);max-width:90vw;text-align:center}
+
+/* MENU (P1 sebagai host) */
+.topbar{flex-wrap:wrap}
+#btnMenu{font:inherit;font-weight:900;font-size:16px;border:0;border-radius:999px;padding:10px 18px;background:var(--panel2);color:var(--txt)}
+#btnMenuTv{pointer-events:auto;font-size:clamp(14px,1.8vw,22px);padding:.4em .9em}
+#padMenu{flex-direction:column;justify-content:flex-start;gap:12px;white-space:normal;overflow:auto;z-index:25}
+#menuModes{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;width:min(92vw,520px)}
+#menuTarget{display:flex;gap:10px;align-items:center;justify-content:center}
+#menuModes button,#menuTarget button{font:inherit;font-weight:800;font-size:18px;border:0;border-radius:14px;padding:12px 6px;background:var(--panel2);color:var(--txt)}
+#menuModes button.on,#menuTarget button.on{background:var(--acc);color:#2b1b00}
 </style>
 </head>
 <body>
@@ -112,6 +122,7 @@ input:focus{border-color:var(--acc)}
 <div id="host" class="screen hidden">
   <canvas id="cv"></canvas>
   <div id="hud" class="hidden">
+    <button id="btnMenuTv" class="btn alt">🏠 Menu</button>
     <div id="barWrap"><span class="ic">🧺</span><div id="bar"><div id="barFill"></div></div><span id="lvTxt"></span><span id="barTxt">0/0</span></div>
     <div id="roomTag">Kode <b id="tagCode">----</b></div>
   </div>
@@ -131,7 +142,7 @@ input:focus{border-color:var(--acc)}
       <button id="btnKbd" class="btn alt">+ Keyboard (tes)</button>
     </div>
     <button id="btnStart" class="btn big">▶ MULAI</button>
-    <p class="hint">Pemain pertama (👑) juga bisa menekan Mulai dari HP-nya.</p>
+    <p class="hint">Pemain pertama (👑) bisa pilih mode & Mulai dari HP-nya (tombol ⚙ MODE).</p>
   </div>
 
   <div id="results" class="overlay hidden">
@@ -160,6 +171,7 @@ input:focus{border-color:var(--acc)}
       <span class="chip"><span id="meEmoji">🐱</span><b id="meName"></b></span>
       <span class="chip" id="padHud">🎮 Siap main!</span>
       <span class="spacer"></span>
+      <button id="btnMenu" class="hidden"></button>
       <button id="btnAct" class="hidden"></button>
     </div>
     <div class="zones">
@@ -169,6 +181,12 @@ input:focus{border-color:var(--acc)}
       </div>
       <button id="bCheer">🎉<small>HORE!</small></button>
     </div>
+  </div>
+  <div id="padMenu" class="status hidden">
+    <h2>⚙ Pilih Mode</h2>
+    <div id="menuModes"></div><div id="menuTarget"></div>
+    <button id="menuStart" class="btn big">▶ MULAI</button>
+    <button id="menuClose" class="btn alt">Tutup</button>
   </div>
   <div id="padStatus" class="status hidden"></div>
 </div>
@@ -195,6 +213,8 @@ const AN = [
   {n:'Rubah',   e:'🦊', c:'#e0501a'}
 ];
 const EF = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji","Segoe UI Symbol",sans-serif';
+const MODES = ['fruit','huruf','angka','lengkap','kumpul','tambah','maze','race'];
+const MLAB = {fruit:'🍎 Buah',huruf:'🔤 Huruf',angka:'🔢 Angka',lengkap:'🧩 Lengkapi',kumpul:'🧺 Kumpulkan',tambah:'➕ Hitung',maze:'🌀 Labirin',race:'🏃 Balap Lari'};
 
 function show(id){ document.querySelectorAll('.screen').forEach(s => s.classList.toggle('hidden', s.id !== id)); }
 let toastT = 0;
@@ -298,7 +318,8 @@ function startHost(){
   $('#btnSetup').onclick = backToLobby;
   $('#btnTarget').onclick = () => { TARGET = TARGET_OPTS[(TARGET_OPTS.indexOf(TARGET) + 1) % TARGET_OPTS.length]; updateLobbyUI(); updateHud(); broadcastState(); };
   $('#btnKbd').onclick = toggleKbd;
-  $('#btnMode').onclick = () => { MODE = {fruit:'huruf', huruf:'angka', angka:'lengkap', lengkap:'kumpul', kumpul:'tambah', tambah:'fruit'}[MODE]; updateLobbyUI(); };
+  $('#btnMode').onclick = () => setMode(MODES[(MODES.indexOf(MODE) + 1) % MODES.length]);
+  $('#btnMenuTv').onclick = () => { if(phase !== 'lobby') backToLobby(); };
   updateLobbyUI();
   openRoom();
   requestAnimationFrame(frame);
@@ -345,7 +366,7 @@ function buildBg(){
 function vip(){ for(const p of players.values()) if(p.conn && !p.isKbd) return p; return null; }
 function send(p, msg){ if(p.conn && p.conn.open){ try{ p.conn.send(msg); }catch(e){} } }
 function broadcast(msg){ players.forEach(p => send(p, msg)); }
-function stateMsg(p){ return {t:'state', phase, vip: p === vip(), target: TARGET}; }
+function stateMsg(p){ return {t:'state', phase, vip: p === vip(), target: TARGET, mode: MODE}; }
 function broadcastState(){ players.forEach(p => send(p, stateMsg(p))); }
 function sendScore(){ players.forEach(p => send(p, {t:'score', team: Math.min(team, TARGET), target: TARGET, mine: p.count})); }
 
@@ -394,6 +415,12 @@ function onMsg(conn, d){
     if(p === vip() && phase === 'lobby') startRound();
   } else if(d.t === 'again'){
     if(p === vip() && phase === 'done') startRound();
+  } else if(d.t === 'mode'){
+    if(p === vip() && phase === 'lobby') setMode(d.m);
+  } else if(d.t === 'target'){
+    if(p === vip() && phase === 'lobby' && TARGET_OPTS.includes(+d.v)){ TARGET = +d.v; updateLobbyUI(); updateHud(); broadcastState(); }
+  } else if(d.t === 'menu'){
+    if(p === vip() && phase !== 'lobby') backToLobby();
   }
 }
 function makePlayer(pid, a, conn, isKbd){
@@ -423,6 +450,7 @@ function handleJoin(conn, d){
     }
     p = makePlayer(pid, a, conn, false);
     players.set(pid, p);
+    if(phase !== 'lobby') lateJoin(p);
   }
   send(p, Object.assign({t:'welcome', name: p.name, emoji: p.emoji, color: p.color}, stateMsg(p)));
   sendScore();
@@ -456,13 +484,14 @@ function updateLobbyUI(){
   $('#plist').innerHTML = arr.map(p => '<li>' + p.emoji + ' ' + esc(p.name) + (p === v ? ' 👑' : '') + (p.isKbd ? ' ⌨️' : '') + (p.dc ? ' 💤' : '') + '</li>').join('') || '<li class="empty">Belum ada pemain…</li>';
   $('#btnStart').disabled = arr.length === 0;
   $('#btnTarget').textContent = 'Target: ' + TARGET + ' 🍎';
-  $('#btnMode').textContent = 'Mode: ' + ({fruit:'🍎 Buah', huruf:'🔤 Huruf', angka:'🔢 Angka', lengkap:'🧩 Lengkapi', kumpul:'🧺 Kumpulkan', tambah:'➕ Hitung'}[MODE]);
+  $('#btnMode').textContent = 'Mode: ' + MLAB[MODE]; $('#btnTarget').disabled = VS();
   $('#btnKbd').textContent = players.has('kbd') ? '– Keyboard (tes)' : '+ Keyboard (tes)';
 }
 function updateHud(){
   $('#barFill').style.width = Math.min(100, team / TARGET * 100) + '%';
   $('#barTxt').textContent = Math.min(team, TARGET) + '/' + TARGET;
   $('#lvTxt').textContent = MODE === 'fruit' ? '' : 'Lv ' + lvl();
+  $('#barWrap').style.visibility = VS() ? 'hidden' : 'visible';
 }
 let flashT = 0;
 function flash(txt, ms){
@@ -475,17 +504,17 @@ function flash(txt, ms){
 function activePlayers(){ return [...players.values()].filter(p => !p.dc); }
 function startRound(){
   if(players.size === 0) return;
-  phase = 'play'; team = 0; playT = 0; lastLv = 1; fruits = []; spawnT = 1; bigT = 7;
+  phase = 'play'; team = 0; playT = 0; lastLv = 1; fruits = []; spawnT = 1; bigT = 7; cd = 0;
   players.forEach(p => { p.count = 0; });
   $('#cmd').classList.add('hidden');
-  if(MODE !== 'fruit') nextRound(); else for(let i = 0; i < 4; i++) spawnFruit(false);
+  if(VS()) startVersus(); else if(MODE !== 'fruit') nextRound(); else for(let i = 0; i < 4; i++) spawnFruit(false);
   $('#lobby').classList.add('hidden'); $('#results').classList.add('hidden'); $('#hud').classList.remove('hidden');
   updateHud(); broadcastState(); sendScore();
-  sfx.start(); flash('AYO! 🍎', 1100); if(MODE === 'fruit') say('Ayo kumpulkan buah!');
+  if(!VS()){ sfx.start(); flash('AYO! 🍎', 1100); if(MODE === 'fruit') say('Ayo kumpulkan buah!'); }
 }
 function backToLobby(){
-  phase = 'lobby'; fruits = []; $('#cmd').classList.add('hidden');
-  players.forEach(p => { if(p.dc) players.delete(p.pid); });
+  phase = 'lobby'; fruits = []; cd = 0; $('#cmd').classList.add('hidden'); $('#flash').classList.add('hidden'); players.forEach(p => { p.wins = 0; });
+  players.forEach(p => { if(p.dc) players.delete(p.pid); }); placePlayers();
   $('#results').classList.add('hidden'); $('#hud').classList.add('hidden');
   $('#lobby').classList.remove('hidden');
   updateLobbyUI(); broadcastState();
@@ -505,6 +534,7 @@ function win(){
   setTimeout(() => $('#btnAgain').focus(), 50);
 }
 function cheer(p){
+  if(MODE === 'race' && phase === 'play'){ if(cd <= 0 && !p.dc){ p.rv = Math.min(400, (p.rv || 0) + 55); tone(300 + (p.rv % 200), .04, 'square', .05); } return; }
   if(p.cheerT > 0.25) return;
   p.cheerT = 0.6; sfx.cheer();
   sparkles(p.x, p.y - 10, p.color, 10);
@@ -548,13 +578,15 @@ function update(dt){
   T += dt;
   const now = performance.now();
   for(const p of players.values()){
+    if(MODE === 'race' && phase !== 'lobby'){ raceMove(p, dt); continue; }
     let ix = p.input.x, iy = p.input.y;
-    if(p.dc || (!p.isKbd && now - p.lastIn > 800)){ ix = 0; iy = 0; }
+    if(p.dc || cd > 0 || (!p.isKbd && now - p.lastIn > 800)){ ix = 0; iy = 0; }
     const m = Math.hypot(ix, iy); if(m > 1){ ix /= m; iy /= m; }
     const k = Math.min(1, dt * 10);
     p.vx += (ix * SPEED - p.vx) * k; p.vy += (iy * SPEED - p.vy) * k;
     p.x = clamp(p.x + p.vx * dt, 60, WORLD_W - 60);
     p.y = clamp(p.y + p.vy * dt, 120, WORLD_H - 50);
+    if(MODE === 'maze' && phase !== 'lobby') pushOut(p, 24);
     p.moving = Math.hypot(p.vx, p.vy) > 30;
     if(p.moving) p.walk += dt;
     if(p.cheerT > 0) p.cheerT -= dt;
@@ -564,7 +596,7 @@ function update(dt){
 
   if(phase === 'play'){
     playT += dt;
-    if(MODE === 'huruf' || MODE === 'lengkap' || MODE === 'tambah'){ lettersTick(act, dt); } else if(MODE === 'kumpul'){ collectTick(act, dt); } else if(MODE === 'angka'){ numbersTick(act, dt); } else {
+    if(VS()){ versusTick(act, dt); } else if(MODE === 'huruf' || MODE === 'lengkap' || MODE === 'tambah'){ lettersTick(act, dt); } else if(MODE === 'kumpul'){ collectTick(act, dt); } else if(MODE === 'angka'){ numbersTick(act, dt); } else {
     spawnT -= dt;
     if(spawnT <= 0){
       spawnT = 1.1;
@@ -855,6 +887,116 @@ function collectTick(act, dt){
   }
 }
 
+/* ---------- Labirin + Balap Lari ---------- */
+const VS = () => MODE === 'maze' || MODE === 'race';
+let cd = 0, mz = null, mazeCv = null, walls = [];
+const MZ = {cols:15, rows:6, cs:100, ox:50, oy:190, wt:16};
+const RACE = {x0:150, len:1260, n:1};
+function setMode(m){ if(!MODES.includes(m)) return; MODE = m; updateLobbyUI(); updateHud(); broadcastState(); }
+
+function genMaze(){
+  const {cols, rows, cs, ox, oy, wt} = MZ, h = wt / 2;
+  const H = [], V = [], seen = [];
+  for(let r = 0; r <= rows; r++) H.push(Array(cols).fill(true));
+  for(let r = 0; r < rows; r++){ V.push(Array(cols + 1).fill(true)); seen.push(Array(cols).fill(false)); }
+  const st = [[0, 0]]; seen[0][0] = true;
+  while(st.length){
+    const [c, r] = st[st.length - 1], nb = [];
+    if(r > 0 && !seen[r-1][c]) nb.push([c, r-1, 'N']);
+    if(r < rows-1 && !seen[r+1][c]) nb.push([c, r+1, 'S']);
+    if(c > 0 && !seen[r][c-1]) nb.push([c-1, r, 'W']);
+    if(c < cols-1 && !seen[r][c+1]) nb.push([c+1, r, 'E']);
+    if(!nb.length){ st.pop(); continue; }
+    const n = nb[Math.floor(Math.random() * nb.length)];
+    if(n[2] === 'N') H[r][c] = false; else if(n[2] === 'S') H[r+1][c] = false;
+    else if(n[2] === 'W') V[r][c] = false; else V[r][c+1] = false;
+    seen[n[1]][n[0]] = true; st.push([n[0], n[1]]);
+  }
+  mz = {sr: Math.floor(Math.random() * rows), gr: Math.floor(Math.random() * rows), gc: cols - 1};
+  walls = [];
+  for(let r = 0; r <= rows; r++) for(let c = 0; c < cols; c++) if(H[r][c]) walls.push([ox + c*cs - h, oy + r*cs - h, ox + (c+1)*cs + h, oy + r*cs + h]);
+  for(let r = 0; r < rows; r++) for(let c = 0; c <= cols; c++) if(V[r][c]) walls.push([ox + c*cs - h, oy + r*cs - h, ox + c*cs + h, oy + (r+1)*cs + h]);
+  const cv2 = document.createElement('canvas'); cv2.width = WORLD_W; cv2.height = WORLD_H;
+  const g = cv2.getContext('2d');
+  g.fillStyle = 'rgba(255,236,190,.95)'; rr(g, ox - 12, oy - 12, cols*cs + 24, rows*cs + 24, 18); g.fill();
+  g.fillStyle = 'rgba(90,200,90,.55)'; g.fillRect(ox + 8, oy + mz.sr*cs + 8, cs - 16, cs - 16);
+  g.fillStyle = 'rgba(255,190,40,.6)'; g.fillRect(ox + mz.gc*cs + 8, oy + mz.gr*cs + 8, cs - 16, cs - 16);
+  g.fillStyle = '#7a4a24'; walls.forEach(w => { rr(g, w[0], w[1], w[2]-w[0], w[3]-w[1], 6); g.fill(); });
+  mazeCv = cv2;
+}
+function pushOut(p, R){
+  for(const w of walls){
+    const cx = clamp(p.x, w[0], w[2]), cy = clamp(p.y, w[1], w[3]), dx = p.x - cx, dy = p.y - cy, d2 = dx*dx + dy*dy;
+    if(d2 < R*R){ if(d2 > 1e-4){ const d = Math.sqrt(d2), k = (R - d) / d; p.x += dx*k; p.y += dy*k; } else p.x += R; }
+  }
+}
+function startPos(p, k){
+  p.vx = p.vy = 0;
+  if(MODE === 'maze' && phase !== 'lobby'){ const a = k * 1.05; p.x = MZ.ox + MZ.cs/2 + Math.cos(a)*14; p.y = MZ.oy + (mz.sr + .5)*MZ.cs + Math.sin(a)*14; }
+  else { p.x = WORLD_W/2 + (k - 2.5)*150; p.y = WORLD_H*.6 + (k % 2)*70; }
+}
+function placePlayers(){ [...players.values()].sort((a, b) => a.animal - b.animal).forEach((p, k) => startPos(p, k)); }
+function lateJoin(p){
+  if(MODE === 'race'){ p.lane = RACE.n++; p.prog = 0; p.rv = 0; }
+  else if(MODE === 'maze') startPos(p, players.size - 1);
+}
+function startVersus(){
+  cd = 3; flash('3', 800); tone(440, .15, 'square', .12);
+  if(MODE === 'race'){
+    const l = [...players.values()].sort((a, b) => a.animal - b.animal);
+    RACE.n = l.length; l.forEach((p, i) => { p.lane = i; p.prog = 0; p.rv = 0; });
+  } else { genMaze(); placePlayers(); }
+  const el = $('#cmd');
+  el.innerHTML = MODE === 'race' ? 'Tap tombol 🏃 secepat mungkin!' : 'Cari jalan ke 🏁 — yang duluan menang!';
+  el.classList.remove('hidden');
+  sayNow(MODE === 'race' ? 'Siap, balap lari!' : 'Siap, cari jalan keluar!');
+}
+function laneH(){ return Math.min(118, 640 / Math.max(1, RACE.n)); }
+function laneY(l){ return 520 + (l - (RACE.n - 1) / 2) * laneH(); }
+function raceMove(p, dt){
+  p.prog = p.prog || 0; p.rv = p.rv || 0;
+  if(p.cheerT > 0) p.cheerT -= dt;
+  if(phase === 'play' && cd <= 0 && !p.dc){ p.rv *= Math.exp(-1.8 * dt); p.prog = Math.min(1, p.prog + p.rv * dt / RACE.len); }
+  else p.rv = 0;
+  p.x = RACE.x0 + p.prog * RACE.len; p.y = laneY(p.lane || 0);
+  p.moving = p.rv > 40; if(p.moving) p.walk += dt * (.6 + p.rv / 150);
+}
+function versusTick(act, dt){
+  if(cd > 0){
+    const old = Math.ceil(cd); cd -= dt;
+    if(cd <= 0){ flash('GO! 🏁', 800); sfx.start(); sayNow('Mulai!'); }
+    else if(Math.ceil(cd) !== old){ flash(String(Math.ceil(cd)), 800); tone(440, .15, 'square', .12); }
+    return;
+  }
+  let w = null;
+  if(MODE === 'race') w = act.find(p => p.prog >= 1) || null;
+  else { const gx = MZ.ox + (mz.gc + .5)*MZ.cs, gy = MZ.oy + (mz.gr + .5)*MZ.cs; w = act.find(p => Math.hypot(p.x - gx, p.y - gy) < 44) || null; }
+  if(w) vsWin(w);
+}
+function vsWin(w){
+  phase = 'done'; $('#cmd').classList.add('hidden'); w.wins = (w.wins || 0) + 1;
+  $('#stars').textContent = '🏆' + w.emoji;
+  $('#resTxt').textContent = w.name + ' menang! ' + (MODE === 'maze' ? 'Paling cepat menemukan jalan!' : 'Paling cepat berlari!');
+  $('#resPlayers').innerHTML = [...players.values()].sort((a, b) => a.animal - b.animal).map(p => '<span>' + p.emoji + ' ' + (p.wins || 0) + '</span>').join('');
+  $('#results').classList.remove('hidden');
+  fruits = []; cheerAllT = 0; confT = 0; w.cheerT = .6;
+  sfx.win(); sayNow(w.name + ' menang! Hebat!');
+  broadcastState(); broadcast({t:'done', stars:3, win:w.emoji});
+  setTimeout(() => $('#btnAgain').focus(), 50);
+}
+function drawGoal(){
+  const gx = MZ.ox + (mz.gc + .5)*MZ.cs, gy = MZ.oy + (mz.gr + .5)*MZ.cs;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = (56 + Math.sin(T*6)*4) + 'px ' + EF; ctx.fillText('🏁', gx, gy);
+}
+function drawTrack(){
+  const n = Math.max(1, RACE.n), lh = laneH(), top = 520 - n*lh/2, fx = 1396;
+  ctx.fillStyle = 'rgba(214,170,110,.95)'; rr(ctx, 60, top - 10, 1480, n*lh + 20, 20); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 4; ctx.setLineDash([24, 18]);
+  for(let i = 1; i < n; i++){ ctx.beginPath(); ctx.moveTo(80, top + i*lh); ctx.lineTo(1520, top + i*lh); ctx.stroke(); }
+  ctx.setLineDash([]); ctx.fillStyle = '#fff'; ctx.fillRect(108, top, 6, n*lh);
+  for(let y = 0; y < n*lh; y += 20) for(let k = 0; k < 2; k++){ ctx.fillStyle = ((y/20 + k) % 2) ? '#111' : '#fff'; ctx.fillRect(fx + k*20, top + y, 20, Math.min(20, n*lh - y)); }
+}
+
 /* ---------- Gambar ---------- */
 function easeOutBack(t){ const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); }
 function rr(g, x, y, w, h, r){
@@ -886,6 +1028,8 @@ function drawFruit(f){
   }
 }
 function drawPlayer(p){
+  const K = phase === 'lobby' ? 1 : MODE === 'maze' ? .5 : MODE === 'race' ? .6 : 1;
+  ctx.save(); ctx.translate(p.x, p.y); ctx.scale(K, K); ctx.translate(-p.x, -p.y);
   const jumpK = p.cheerT > 0 ? 1 - p.cheerT / 0.6 : 0;
   const jump = p.cheerT > 0 ? -Math.sin(jumpK * Math.PI) * 70 : 0;
   const bob = p.moving ? -Math.abs(Math.sin(p.walk * 11)) * 12 : Math.sin(T * 3 + p.animal) * 2;
@@ -900,9 +1044,10 @@ function drawPlayer(p){
   ctx.globalAlpha = 1;
   ctx.font = 'bold 24px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const w = ctx.measureText(p.name).width + 28;
-  ctx.fillStyle = p.color; rr(ctx, p.x - w / 2, p.y + 72, w, 34, 17); ctx.fill();
-  ctx.fillStyle = '#fff'; ctx.fillText(p.name, p.x, p.y + 89);
+  if(K === 1){ ctx.fillStyle = p.color; rr(ctx, p.x - w / 2, p.y + 72, w, 34, 17); ctx.fill(); }
+  if(K === 1){ ctx.fillStyle = '#fff'; ctx.fillText(p.name, p.x, p.y + 89); }
   if(p.dc){ ctx.font = '38px ' + EF; ctx.fillText('💤', p.x + 44, p.y - 54); }
+  ctx.restore();
 }
 function draw(){
   const w = cv.width, h = cv.height;
@@ -911,6 +1056,7 @@ function draw(){
   const s = Math.min(w / WORLD_W, h / WORLD_H);
   ctx.setTransform(s, 0, 0, s, (w - WORLD_W * s) / 2, (h - WORLD_H * s) / 2);
   if(bgCanvas) ctx.drawImage(bgCanvas, 0, 0);
+  if(phase !== 'lobby'){ if(MODE === 'maze' && mazeCv){ ctx.drawImage(mazeCv, 0, 0); drawGoal(); } else if(MODE === 'race') drawTrack(); }
   fruits.forEach(drawFruit);
   [...players.values()].sort((a, b) => a.y - b.y).forEach(drawPlayer);
   for(const q of parts){
@@ -937,7 +1083,7 @@ function frame(ts){
 }
 
 /* ======================================================================
-   PAD (HP): joystick + tombol hore
+   PAD (HP): joystick + tombol hore / lari + menu untuk P1
    ====================================================================== */
 function startPad(room){
   show('pad');
@@ -947,6 +1093,7 @@ function startPad(room){
 
   let padPeer = null, conn = null, connected = false, gen = 0, retryT = 0, joinTimer = 0, noRetry = false;
   let animal = 0, gp = 'lobby', isVip = false, team = 0, target = 20, mine = 0, doneStars = 0, actKind = '';
+  let pm = 'fruit', doneWin = '', menuKind = '', menuArm = false, menuOpen = false, lastLbl = '';
   let vx = 0, vy = 0, lastKey = '', lastSendT = 0;
 
   const psend = m => { if(conn && connected){ try{ conn.send(m); }catch(e){} } };
@@ -965,18 +1112,41 @@ function startPad(room){
 
   function renderTop(){
     const c = $('#padHud');
-    if(gp === 'play') c.textContent = '🍎 ' + team + '/' + target + ' · kamu ' + mine;
-    else if(gp === 'done') c.textContent = '🎉 ' + '⭐'.repeat(doneStars || 1);
+    if(gp === 'play') c.textContent = pm === 'race' ? '🏃 Lari!' : pm === 'maze' ? '🌀 Cari jalan!' : '🍎 ' + team + '/' + target + ' · kamu ' + mine;
+    else if(gp === 'done') c.textContent = doneWin ? '🏆 ' + doneWin : '🎉 ' + '⭐'.repeat(doneStars || 1);
     else c.textContent = '🎮 Siap main!';
-    const b = $('#btnAct');
-    if(isVip && gp === 'lobby'){ b.textContent = '▶ MULAI'; actKind = 'start'; b.classList.remove('hidden'); }
-    else if(isVip && gp === 'done'){ b.textContent = '🔁 MAIN LAGI'; actKind = 'again'; b.classList.remove('hidden'); }
-    else { actKind = ''; b.classList.add('hidden'); }
+    const a = $('#btnAct'), m = $('#btnMenu'); actKind = ''; menuKind = '';
+    if(isVip && gp === 'lobby'){ a.textContent = '▶ MULAI'; actKind = 'start'; m.textContent = '⚙ MODE'; menuKind = 'open'; }
+    else if(isVip && gp === 'done'){ a.textContent = '🔁 MAIN LAGI'; actKind = 'again'; m.textContent = '🏠 MENU'; menuKind = 'menu'; }
+    else if(isVip && gp === 'play'){ m.textContent = menuArm ? '❓ YAKIN?' : '🏠 MENU'; menuKind = 'menu'; }
+    a.classList.toggle('hidden', !actKind); m.classList.toggle('hidden', !menuKind);
+    const race = pm === 'race' && gp !== 'lobby';
+    $('#stickZone').classList.toggle('hidden', race);
+    const lbl = race ? '🏃<small>LARI! tap cepat</small>' : '🎉<small>HORE!</small>';
+    if(lbl !== lastLbl){ lastLbl = lbl; $('#bCheer').innerHTML = lbl; }
+    if(menuOpen){ if(isVip && gp === 'lobby') renderMenu(); else closeMenu(); }
   }
+  function renderMenu(){
+    $('#menuModes').innerHTML = MODES.map(m => '<button data-m="' + m + '" class="' + (m === pm ? 'on' : '') + '">' + MLAB[m] + '</button>').join('');
+    $('#menuTarget').innerHTML = '<span>Target:</span>' + [12, 20, 30].map(n => '<button data-n="' + n + '" class="' + (n === target ? 'on' : '') + '">' + n + '</button>').join('');
+    $('#menuTarget').style.display = (pm === 'maze' || pm === 'race') ? 'none' : 'flex';
+  }
+  function openMenu(){ menuOpen = true; renderMenu(); $('#padMenu').classList.remove('hidden'); }
+  function closeMenu(){ menuOpen = false; $('#padMenu').classList.add('hidden'); }
+  $('#menuModes').addEventListener('click', e => { const b = e.target.closest('button'); if(b) psend({t:'mode', m:b.dataset.m}); });
+  $('#menuTarget').addEventListener('click', e => { const b = e.target.closest('button[data-n]'); if(b) psend({t:'target', v:+b.dataset.n}); });
+  $('#menuStart').onclick = () => { closeMenu(); psend({t:'start'}); };
+  $('#menuClose').onclick = closeMenu;
+  $('#btnMenu').onclick = () => {
+    if(menuKind === 'open'){ openMenu(); return; }
+    if(menuKind !== 'menu') return;
+    if(gp === 'play' && !menuArm){ menuArm = true; renderTop(); setTimeout(() => { menuArm = false; renderTop(); }, 2500); return; }
+    menuArm = false; psend({t:'menu'});
+  };
   $('#btnAct').onclick = () => { if(actKind) psend({t: actKind}); };
 
   function applyState(d){
-    gp = d.phase; isVip = !!d.vip; if(d.target) target = d.target;
+    gp = d.phase; isVip = !!d.vip; if(d.target) target = d.target; if(d.mode) pm = d.mode; if(gp !== 'done') doneWin = '';
     if(gp === 'lobby'){ team = 0; mine = 0; }
     renderTop();
   }
@@ -990,7 +1160,7 @@ function startPad(room){
     } else if(d.t === 'score'){
       team = d.team; target = d.target; mine = d.mine; renderTop();
     } else if(d.t === 'done'){
-      doneStars = d.stars; renderTop();
+      doneStars = d.stars; doneWin = d.win || ''; renderTop();
       try{ navigator.vibrate && navigator.vibrate([80, 60, 80, 60, 160]); }catch(e){}
     } else if(d.t === 'ding'){
       try{ navigator.vibrate && navigator.vibrate(35); }catch(e){}
@@ -1031,7 +1201,7 @@ function startPad(room){
   zone.addEventListener('pointerup', endStick);
   zone.addEventListener('pointercancel', endStick);
 
-  /* ---- Tombol hore ---- */
+  /* ---- Tombol hore / lari ---- */
   const bc = $('#bCheer');
   bc.addEventListener('pointerdown', e => {
     e.preventDefault(); bc.classList.add('on'); psend({t:'cheer'});
@@ -1040,7 +1210,7 @@ function startPad(room){
   const offC = e => { e.preventDefault(); bc.classList.remove('on'); };
   bc.addEventListener('pointerup', offC); bc.addEventListener('pointercancel', offC);
 
-  document.addEventListener('touchmove', e => e.preventDefault(), {passive: false});
+  document.addEventListener('touchmove', e => { if(!e.target.closest('#padMenu')) e.preventDefault(); }, {passive: false});
   document.addEventListener('contextmenu', e => e.preventDefault());
   document.addEventListener('gesturestart', e => e.preventDefault());
 

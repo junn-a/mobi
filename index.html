@@ -297,7 +297,7 @@ function startHost(){
   $('#btnSetup').onclick = backToLobby;
   $('#btnTarget').onclick = () => { TARGET = TARGET_OPTS[(TARGET_OPTS.indexOf(TARGET) + 1) % TARGET_OPTS.length]; updateLobbyUI(); updateHud(); broadcastState(); };
   $('#btnKbd').onclick = toggleKbd;
-  $('#btnMode').onclick = () => { MODE = MODE === 'fruit' ? 'huruf' : 'fruit'; updateLobbyUI(); };
+  $('#btnMode').onclick = () => { MODE = {fruit:'huruf', huruf:'angka', angka:'lengkap', lengkap:'kumpul', kumpul:'fruit'}[MODE]; updateLobbyUI(); };
   updateLobbyUI();
   openRoom();
   requestAnimationFrame(frame);
@@ -455,7 +455,7 @@ function updateLobbyUI(){
   $('#plist').innerHTML = arr.map(p => '<li>' + p.emoji + ' ' + esc(p.name) + (p === v ? ' 👑' : '') + (p.isKbd ? ' ⌨️' : '') + (p.dc ? ' 💤' : '') + '</li>').join('') || '<li class="empty">Belum ada pemain…</li>';
   $('#btnStart').disabled = arr.length === 0;
   $('#btnTarget').textContent = 'Target: ' + TARGET + ' 🍎';
-  $('#btnMode').textContent = 'Mode: ' + (MODE === 'huruf' ? '🔤 Huruf' : '🍎 Buah');
+  $('#btnMode').textContent = 'Mode: ' + ({fruit:'🍎 Buah', huruf:'🔤 Huruf', angka:'🔢 Angka', lengkap:'🧩 Lengkapi', kumpul:'🧺 Kumpulkan'}[MODE]);
   $('#btnKbd').textContent = players.has('kbd') ? '– Keyboard (tes)' : '+ Keyboard (tes)';
 }
 function updateHud(){
@@ -476,10 +476,10 @@ function startRound(){
   phase = 'play'; team = 0; playT = 0; fruits = []; spawnT = 1; bigT = 7;
   players.forEach(p => { p.count = 0; });
   $('#cmd').classList.add('hidden');
-  if(MODE === 'huruf') newLetterRound(); else for(let i = 0; i < 4; i++) spawnFruit(false);
+  if(MODE !== 'fruit') nextRound(); else for(let i = 0; i < 4; i++) spawnFruit(false);
   $('#lobby').classList.add('hidden'); $('#results').classList.add('hidden'); $('#hud').classList.remove('hidden');
   updateHud(); broadcastState(); sendScore();
-  sfx.start(); flash('AYO! 🍎', 1100); say('Ayo kumpulkan buah!');
+  sfx.start(); flash('AYO! 🍎', 1100); if(MODE === 'fruit') say('Ayo kumpulkan buah!');
 }
 function backToLobby(){
   phase = 'lobby'; fruits = []; $('#cmd').classList.add('hidden');
@@ -494,7 +494,7 @@ function win(){
   const par = TARGET * 4;
   const stars = playT <= par ? 3 : playT <= par * 1.6 ? 2 : 1;
   $('#stars').textContent = '⭐'.repeat(stars) + '☆'.repeat(3 - stars);
-  $('#resTxt').textContent = (MODE === 'huruf' ? 'Kalian menemukan ' + TARGET + ' huruf bersama-sama!' : 'Kalian mengumpulkan ' + TARGET + ' buah bersama-sama!');
+  $('#resTxt').textContent = (MODE === 'lengkap' || MODE === 'kumpul' ? 'Kalian menyelesaikan ' + TARGET + ' tantangan bersama-sama!' : MODE === 'angka' ? 'Kalian menyelesaikan ' + TARGET + ' tantangan angka!' : MODE === 'huruf' ? 'Kalian menemukan ' + TARGET + ' huruf bersama-sama!' : 'Kalian mengumpulkan ' + TARGET + ' buah bersama-sama!');
   $('#resPlayers').innerHTML = [...players.values()].sort((a, b) => a.animal - b.animal).map(p => '<span>' + p.emoji + ' ' + p.count + '</span>').join('');
   $('#results').classList.remove('hidden');
   fruits = []; cheerAllT = 0; confT = 0;
@@ -531,6 +531,7 @@ function floatText(x, y, txt, c){ floats.push({x, y, txt, c, t: 0}); }
 function takeSmall(f, p){
   team += 1; p.count += 1;
   sfx.pop(); sparkles(f.x, f.y, '#ffd35a', 12); floatText(f.x, f.y - 30, '+1', '#fff');
+  const fn = FN[f.e] || ''; floatText(f.x, f.y - 95, fn, '#ffe27a'); sayNow(Math.min(team, TARGET) + ', ' + fn);
   send(p, {t:'ding'});
 }
 function takeBig(f, holders){
@@ -561,7 +562,7 @@ function update(dt){
 
   if(phase === 'play'){
     playT += dt;
-    if(MODE === 'huruf'){ lettersTick(act, dt); } else {
+    if(MODE === 'huruf' || MODE === 'lengkap'){ lettersTick(act, dt); } else if(MODE === 'kumpul'){ collectTick(act, dt); } else if(MODE === 'angka'){ numbersTick(act, dt); } else {
     spawnT -= dt;
     if(spawnT <= 0){
       spawnT = 1.1;
@@ -688,13 +689,13 @@ function lettersTick(act, dt){
     if(f.cool > 0) return;
     const p = act.find(q => Math.hypot(q.x - f.x, q.y - f.y) < 75); if(!p) return;
     if(f.ch === want) hit = [f, p];
-    else { f.shake = .5; f.cool = 2; tone(260, .25, 'sine', .15, 0, -90); fruits.forEach(g => { if(g.ch === want) g.hint = 3; }); sayNow('Itu huruf ' + f.ch + '. Ayo cari ' + want); }
+    else { f.shake = .5; f.cool = 2; tone(260, .25, 'sine', .15, 0, -90); fruits.forEach(g => { if(g.ch === want) g.hint = 3; }); sayNow(wrongText(f)); }
   });
   if(hit){
     const f = hit[0], p = hit[1]; team += 1; p.count += 1;
     sfx.big(); sparkles(f.x, f.y, '#ffd35a', 24); sparkles(f.x, f.y, '#ff7ad9', 14); floatText(f.x, f.y - 70, '+1', '#fff'); send(p, {t:'ding'});
     fruits = [];
-    if(team < TARGET){ sayNow('Betul! ' + want); setTimeout(() => { if(phase === 'play') newLetterRound(); }, 1300); }
+    if(team < TARGET){ praise(); setTimeout(() => { if(phase === 'play') nextRound(); }, 1700); }
   }
 }
 function drawCard(f){
@@ -707,8 +708,112 @@ function drawCard(f){
   ctx.fillStyle = gr; rr(ctx, -58, -62, 116, 124, 22); ctx.fill(); ctx.shadowBlur = 0;
   ctx.lineWidth = 8; ctx.strokeStyle = col; ctx.stroke();
   ctx.fillStyle = col; ctx.font = '900 74px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(f.ch + f.ch.toLowerCase(), 0, -4);
+  ctx.fillText(/\d/.test(f.ch) ? f.ch : f.ch + f.ch.toLowerCase(), 0, -4);
   ctx.restore();
+}
+
+/* ---------- Mode Angka + edukasi buah ---------- */
+const NUMW = ['nol','satu','dua','tiga','empat','lima','enam','tujuh','delapan','sembilan','sepuluh'];
+const FN = {'🍎':'apel merah','🍌':'pisang kuning','🍇':'anggur ungu','🍊':'jeruk oranye','🍓':'stroberi merah','🍒':'ceri merah','🍐':'pir hijau','🍑':'persik merah muda'};
+const nr = {kind: '', need: 0, cnt: 0}; let lastNum = 0;
+function placeFruitAt(e, wrong){
+  const act = activePlayers(); let x = 0, y = 0, ok = false;
+  for(let k = 0; k < 80 && !ok; k++){
+    x = 110 + Math.random() * (WORLD_W - 220); y = 170 + Math.random() * (WORLD_H - 290);
+    ok = !(act.some(p => Math.hypot(p.x - x, p.y - y) < 150) || fruits.some(f => Math.hypot(f.x - x, f.y - y) < 125));
+  }
+  fruits.push({id: ++fid, x, y, e, wrong: !!wrong, cool: 0, born: T, big: false, hold: 0, holders: 0});
+}
+function newNumberRound(){
+  fruits = []; const mx = team < TARGET / 2 ? 5 : 10;
+  nr.kind = team % 2 === 0 ? 'kenal' : 'hitung';
+  let n; do{ n = 1 + Math.floor(Math.random() * mx); }while(n === lastNum); lastNum = n;
+  const el = $('#cmd');
+  if(nr.kind === 'kenal'){
+    want = String(n); const set = [want], c = team < TARGET / 2 ? 3 : 4;
+    while(set.length < c){ const v = String(1 + Math.floor(Math.random() * mx)); if(!set.includes(v)) set.push(v); }
+    set.sort(() => Math.random() - .5).forEach(placeCard);
+    el.innerHTML = 'Cari angka <b>' + n + '</b><small>' + NUMW[n] + '</small>';
+    sayNow('Cari angka ' + NUMW[n]);
+  } else {
+    nr.need = n; nr.cnt = 0;
+    for(let i = 0; i < n; i++) placeFruitAt('🍎');
+    for(let i = 0; i < 2; i++) placeFruitAt('🍌', true);
+    el.innerHTML = 'Kumpulkan <b>' + n + '</b> apel merah<small>Sudah 0</small>';
+    sayNow('Kumpulkan ' + NUMW[n] + ' apel merah');
+  }
+  el.classList.remove('hidden');
+}
+function numbersTick(act, dt){
+  if(nr.kind === 'kenal'){ lettersTick(act, dt); return; }
+  for(let i = fruits.length - 1; i >= 0; i--){
+    const f = fruits[i]; f.cool = Math.max(0, f.cool - dt); if(f.cool > 0) continue;
+    const p = act.find(q => Math.hypot(q.x - f.x, q.y - f.y) < 58); if(!p) continue;
+    if(f.wrong){ f.cool = 2; tone(260, .25, 'sine', .15, 0, -90); floatText(f.x, f.y - 50, 'Itu pisang!', '#fff'); sayNow('Itu pisang. Ambil apel merah'); continue; }
+    fruits.splice(i, 1); nr.cnt++; p.count++;
+    sfx.pop(); sparkles(f.x, f.y, '#ffd35a', 12); floatText(f.x, f.y - 40, String(nr.cnt), '#fff'); send(p, {t:'ding'}); sayNow(NUMW[nr.cnt]);
+    const sm = $('#cmd small'); if(sm) sm.textContent = 'Sudah ' + nr.cnt;
+    if(nr.cnt >= nr.need){
+      team += 1; fruits = []; sfx.big(); sparkles(f.x, f.y, '#ff7ad9', 26);
+      if(team < TARGET){ sayNow('Hebat! ' + NUMW[nr.need] + ' apel'); setTimeout(() => { if(phase === 'play') newNumberRound(); }, 2000); }
+      break;
+    }
+  }
+}
+
+/* ---------- Mode Lengkapi + Kumpulkan ---------- */
+const ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const KATA = Object.values(WORDS).filter(w => !/\s/.test(w) && w.length <= 5).map(w => w.toUpperCase());
+let fillSay = '', fillFull = '';
+function nextRound(){ ({huruf: newLetterRound, angka: newNumberRound, lengkap: newFillRound, kumpul: newCollectRound}[MODE])(); }
+function praise(){
+  if(MODE === 'lengkap'){ const b = $('#cmd b'); if(b) b.textContent = fillFull; sayNow('Betul! ' + fillSay); }
+  else sayNow('Betul! ' + (MODE === 'angka' ? NUMW[+want] : want + ' untuk ' + WORDS[want]));
+}
+function wrongText(f){
+  if(MODE === 'lengkap') return 'Belum tepat. Coba lagi';
+  return 'Itu ' + (MODE === 'angka' || /\d/.test(f.ch) ? 'angka ' : 'huruf ') + f.ch + '. Ayo cari ' + want;
+}
+function pickOpts(pool, n){
+  const set = [want]; while(set.length < n){ const c = pool[Math.floor(Math.random() * pool.length)]; if(!set.includes(c)) set.push(c); }
+  set.sort(() => Math.random() - .5).forEach(placeCard);
+}
+function newFillRound(){
+  fruits = []; const k = ['huruf', 'angka', 'kata'][team % 3], n = team < TARGET / 2 ? 3 : 4; let seq, idx, pool;
+  if(k === 'kata'){ const w = KATA[Math.floor(Math.random() * KATA.length)]; seq = w.split(''); idx = Math.floor(Math.random() * seq.length); pool = ABC.split(''); fillSay = w.toLowerCase(); }
+  else if(k === 'huruf'){ const st = Math.floor(Math.random() * 22); seq = ABC.slice(st, st + 4).split(''); idx = 1 + Math.floor(Math.random() * 3); pool = ABC.split(''); fillSay = seq.join(', '); }
+  else { const st = 1 + Math.floor(Math.random() * (team < TARGET / 2 ? 2 : 6)); seq = [0, 1, 2, 3].map(i => String(st + i)); idx = 1 + Math.floor(Math.random() * 3); pool = '123456789'.split(''); fillSay = seq.join(', '); }
+  want = seq[idx]; fillFull = seq.join(' ');
+  pickOpts(pool, n);
+  const el = $('#cmd');
+  el.innerHTML = 'Lengkapi: <b>' + seq.map((c, i) => i === idx ? '_' : c).join(' ') + '</b><small>' + (k === 'angka' ? 'Angka berapa yang hilang?' : 'Huruf apa yang hilang?') + '</small>';
+  el.classList.remove('hidden');
+  sayNow(k === 'kata' ? 'Lengkapi kata ' + fillSay + '. Huruf apa yang hilang?' : 'Lengkapi: ' + seq.map((c, i) => i === idx ? 'titik titik' : c).join(', ') + '. ' + (k === 'huruf' ? 'Huruf' : 'Angka') + ' apa yang hilang?');
+}
+function newCollectRound(){
+  fruits = []; const num = team % 2 === 1, pool = (num ? '123456789' : ABC).split(''), k = team < TARGET / 2 ? 3 : 4;
+  want = pool[Math.floor(Math.random() * pool.length)]; nr.need = k; nr.cnt = 0;
+  for(let i = 0; i < k; i++) placeCard(want);
+  pool.filter(c => c !== want).sort(() => Math.random() - .5).slice(0, 3).forEach(placeCard);
+  const el = $('#cmd');
+  el.innerHTML = 'Kumpulkan semua ' + (num ? 'angka' : 'huruf') + ' <b>' + want + '</b><small>Sudah 0 dari ' + k + '</small>'; el.classList.remove('hidden');
+  sayNow('Kumpulkan semua ' + (num ? 'angka ' : 'huruf ') + want + '. Ada ' + NUMW[k]);
+}
+function collectTick(act, dt){
+  for(let i = fruits.length - 1; i >= 0; i--){
+    const f = fruits[i]; f.hint = Math.max(0, f.hint - dt); f.shake = Math.max(0, f.shake - dt); f.cool = Math.max(0, f.cool - dt);
+    if(f.cool > 0) continue;
+    const p = act.find(q => Math.hypot(q.x - f.x, q.y - f.y) < 75); if(!p) continue;
+    if(f.ch !== want){ f.shake = .5; f.cool = 2; tone(260, .25, 'sine', .15, 0, -90); sayNow('Itu ' + (/\d/.test(f.ch) ? 'angka ' : 'huruf ') + f.ch + '. Cari ' + want); continue; }
+    fruits.splice(i, 1); nr.cnt++; p.count++;
+    sfx.pop(); sparkles(f.x, f.y, '#ffd35a', 14); floatText(f.x, f.y - 70, String(nr.cnt), '#fff'); send(p, {t:'ding'}); sayNow(NUMW[nr.cnt]);
+    const sm = $('#cmd small'); if(sm) sm.textContent = 'Sudah ' + nr.cnt + ' dari ' + nr.need;
+    if(nr.cnt >= nr.need){
+      team += 1; fruits = []; sfx.big(); sparkles(f.x, f.y, '#ff7ad9', 26);
+      if(team < TARGET){ sayNow('Hebat! Semua ' + want + ' sudah terkumpul'); setTimeout(() => { if(phase === 'play') newCollectRound(); }, 2000); }
+      break;
+    }
+  }
 }
 
 /* ---------- Gambar ---------- */

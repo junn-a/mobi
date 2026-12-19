@@ -1,0 +1,916 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0b1020">
+<title>Turbo Room</title>
+<style>
+:root{--bg:#0b1020;--panel:#141b33;--panel2:#1f2a55;--txt:#eef2ff;--mut:#97a3c7;--acc:#ffd21f;--red:#ff3b3b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;overscroll-behavior:none}
+.hidden{display:none!important}
+.screen{position:fixed;top:0;left:0;right:0;bottom:0}
+.center{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;padding:20px}
+h1{margin:0;font-size:clamp(28px,5vw,56px);letter-spacing:2px;font-weight:900}
+h2{margin:0 0 8px;font-size:clamp(18px,2.4vw,30px)}
+.sub{color:var(--mut);margin:0;font-size:clamp(14px,1.8vw,22px)}
+.btn{font:inherit;font-weight:800;font-size:clamp(16px,2.2vw,26px);padding:.65em 1.3em;border:0;border-radius:14px;background:var(--acc);color:#1a1a1a;cursor:pointer;outline:none}
+.btn.alt{background:var(--panel2);color:var(--txt)}
+.btn:focus{box-shadow:0 0 0 5px #fff}
+.btn:disabled{opacity:.4}
+.btn.big{font-size:clamp(18px,2.6vw,32px)}
+input{font:inherit;font-size:clamp(18px,2.4vw,28px);padding:.55em .8em;border-radius:12px;border:2px solid var(--panel2);background:var(--panel);color:var(--txt);text-align:center;outline:none;width:min(80vw,320px)}
+input:focus{border-color:var(--acc)}
+.err{color:#ff8a8a;min-height:1.2em;margin:0}
+.dot{display:inline-block;width:.9em;height:.9em;border-radius:50%;flex:none}
+.cards{display:flex;flex-wrap:wrap;gap:24px;justify-content:center;margin-top:12px}
+.card{background:var(--panel);border-radius:22px;padding:28px 32px;display:flex;flex-direction:column;gap:14px;align-items:center;min-width:min(86vw,320px)}
+.card p{margin:0;color:var(--mut)}
+#inCode{text-transform:uppercase;letter-spacing:.3em}
+
+/* HOST */
+#cv{position:absolute;top:0;left:0;width:100%;height:100%;display:block}
+.overlay{position:absolute;top:0;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;background:rgba(6,10,22,.9)}
+.panel{display:flex;gap:4vw;background:var(--panel);border-radius:26px;padding:3vw;max-width:94vw;max-height:94vh;align-items:center}
+.lobby-left{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
+.roomcode{font-size:clamp(16px,2vw,24px);color:var(--mut)}
+.roomcode b{display:block;font-size:clamp(40px,7vw,88px);color:var(--acc);letter-spacing:.15em;line-height:1}
+#qr{background:#fff;padding:10px;border-radius:12px;min-width:80px;min-height:80px}
+#qr img,#qr canvas{display:block}
+.url{font-size:clamp(11px,1.3vw,16px);color:var(--mut);word-break:break-all;max-width:260px}
+.lobby-right{min-width:min(40vw,420px)}
+#plist{list-style:none;padding:0;margin:0 0 16px;display:flex;flex-direction:column;gap:8px}
+#plist li{display:flex;align-items:center;gap:12px;background:var(--panel2);padding:10px 16px;border-radius:12px;font-size:clamp(18px,2.4vw,30px);font-weight:700}
+#plist li em{font-style:normal;margin-left:auto}
+#plist li.empty{color:var(--mut);font-weight:500}
+.btnrow{display:flex;gap:12px;flex-wrap:wrap}
+.hint{color:var(--mut);font-size:clamp(12px,1.4vw,18px);margin:14px 0 0}
+#hud{position:absolute;top:0;left:0;right:0;pointer-events:none}
+#board{position:absolute;top:14px;left:14px;background:rgba(0,0,0,.55);border-radius:14px;padding:10px 14px;min-width:200px}
+.brow{display:flex;align-items:center;gap:10px;font-size:clamp(14px,1.8vw,24px);font-weight:700;padding:2px 0}
+.brow b{width:1.2em;text-align:right;color:var(--acc)}
+.brow span{flex:1}
+.brow em{font-style:normal;color:var(--mut);font-size:.8em}
+#lapbox{position:absolute;top:14px;right:14px;background:rgba(0,0,0,.55);border-radius:14px;padding:10px 18px;text-align:right}
+#lapTxt{font-size:clamp(18px,2.6vw,34px);font-weight:900}
+#timeTxt{font-size:clamp(14px,1.8vw,24px);color:var(--mut);font-variant-numeric:tabular-nums}
+#countdown{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;font-size:24vh;font-weight:900;color:#fff;text-shadow:0 6px 30px rgba(0,0,0,.7);animation:pop .9s ease-out;pointer-events:none}
+@keyframes pop{0%{transform:translateY(-50%) scale(.4);opacity:0}30%{transform:translateY(-50%) scale(1.15);opacity:1}100%{transform:translateY(-50%) scale(1);opacity:1}}
+#resList{list-style:none;padding:0;margin:0 0 18px;display:flex;flex-direction:column;gap:8px;min-width:min(80vw,640px)}
+#resList li{display:flex;align-items:center;gap:14px;background:var(--panel2);padding:12px 18px;border-radius:12px;font-size:clamp(18px,2.4vw,30px);font-weight:700}
+#resList .m{width:1.6em;text-align:center}
+#resList .n{flex:1}
+#resList .t{font-variant-numeric:tabular-nums}
+#resList .b{color:var(--mut);font-size:.7em;font-variant-numeric:tabular-nums;min-width:6em;text-align:right}
+.resbox{display:flex;flex-direction:column;align-items:center}
+
+/* PAD */
+#padJoin{position:absolute;top:0;left:0;right:0;bottom:0}
+#padCtl{position:absolute;top:0;left:0;right:0;bottom:0;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.topbar{display:flex;gap:8px;padding:8px 10px;align-items:center;min-height:50px}
+.chip{display:inline-flex;align-items:center;gap:8px;background:var(--panel);border-radius:999px;padding:6px 14px;font-weight:700;font-size:15px}
+.spacer{flex:1}
+.chipbtn{font:inherit;font-weight:700;font-size:15px;border:0;border-radius:999px;padding:8px 14px;background:var(--panel2);color:var(--txt)}
+.zones{flex:1;display:flex;gap:10px;padding:0 10px 10px;min-height:0;position:relative}
+.zone.steer{flex:1.3;display:flex;align-items:center;justify-content:center;background:var(--panel);border-radius:20px;text-align:center;min-width:0}
+#gyroView{display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--mut);font-size:14px}
+#wheel{width:min(34vh,150px);height:min(34vh,150px);transition:none}
+#btnView{display:flex;gap:10px;width:100%;height:100%;padding:10px}
+.pbtn{border:0;border-radius:20px;font:inherit;font-weight:900;font-size:clamp(22px,6vh,44px);color:#fff;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#btnView .pbtn{flex:1;background:#2b3a7a}
+.gas{flex:1.2;background:#1fa85a}
+.brake{flex:.8;background:#c0392b}
+.pbtn.on{filter:brightness(1.4);transform:scale(.98)}
+.padmsg{position:absolute;top:0;left:0;right:0;bottom:0;background:rgba(11,16,32,.93);border-radius:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:16px;z-index:5}
+#padMsgBig{font-size:clamp(26px,13vh,110px);font-weight:900;line-height:1.05}
+#padMsgSmall{color:var(--mut);font-size:clamp(14px,3vh,20px)}
+.rotate{display:none;position:absolute;top:0;left:0;right:0;bottom:0;background:var(--bg);z-index:20;flex-direction:column;align-items:center;justify-content:center;font-size:20px;text-align:center;gap:8px}
+.rotate div{font-size:64px}
+@media (orientation:portrait){body.playing #pad .rotate{display:flex}}
+.status{position:absolute;top:0;left:0;right:0;bottom:0;z-index:30;background:rgba(11,16,32,.95);display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;font-size:20px;white-space:pre-line}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#000c;color:#fff;padding:10px 18px;border-radius:999px;z-index:99;font-size:clamp(14px,1.6vw,20px);max-width:90vw;text-align:center}
+</style>
+</head>
+<body>
+
+<!-- LANDING -->
+<div id="landing" class="screen center hidden">
+  <h1>🏎️ TURBO ROOM</h1>
+  <p class="sub">Balapan multiplayer · TV jadi layar, HP jadi kontrol</p>
+  <div class="cards">
+    <div class="card">
+      <h2>📺 TV / Layar besar</h2>
+      <p>Buka halaman ini di TV Android</p>
+      <button id="btnHost" class="btn big">Buat Room</button>
+    </div>
+    <div class="card">
+      <h2>📱 HP / Pemain</h2>
+      <input id="inCode" maxlength="4" placeholder="KODE" autocomplete="off" autocapitalize="characters">
+      <button id="btnJoin" class="btn big alt">Gabung</button>
+    </div>
+  </div>
+</div>
+
+<!-- HOST (TV) -->
+<div id="host" class="screen hidden">
+  <canvas id="cv"></canvas>
+  <div id="hud" class="hidden">
+    <div id="board"></div>
+    <div id="lapbox"><div id="lapTxt"></div><div id="timeTxt"></div></div>
+  </div>
+  <div id="countdown" class="hidden"></div>
+
+  <div id="lobby" class="overlay">
+    <div class="panel">
+      <div class="lobby-left">
+        <h1>🏎️ TURBO ROOM</h1>
+        <div class="roomcode">Kode Room<b id="roomCode">----</b></div>
+        <div id="qr"></div>
+        <div class="url" id="joinUrl"></div>
+        <p class="sub">Scan QR atau buka URL di HP</p>
+      </div>
+      <div class="lobby-right">
+        <h2>Pemain (<span id="pCount">0</span>/6)</h2>
+        <ul id="plist"></ul>
+        <div class="btnrow">
+          <button id="btnLaps" class="btn alt">Lap: 3</button>
+          <button id="btnKbd" class="btn alt">+ Keyboard (tes)</button>
+          <button id="btnStart" class="btn big">▶ MULAI</button>
+        </div>
+        <p class="hint">Pemain pertama (👑) juga bisa menekan Mulai dari HP-nya.</p>
+      </div>
+    </div>
+  </div>
+
+  <div id="results" class="overlay hidden">
+    <div class="panel"><div class="resbox">
+      <h1>🏁 HASIL</h1>
+      <ul id="resList"></ul>
+      <button id="btnAgain" class="btn big">🔁 Main Lagi</button>
+    </div></div>
+  </div>
+</div>
+
+<!-- PAD (HP) -->
+<div id="pad" class="screen hidden">
+  <div id="padJoin" class="center">
+    <h1>🏎️ TURBO ROOM</h1>
+    <p class="sub">Room <b id="padRoom" style="color:var(--acc)"></b></p>
+    <input id="inName" maxlength="12" placeholder="Nama kamu" autocomplete="off">
+    <button id="btnPadJoin" class="btn big">Gabung 🏁</button>
+    <p class="sub">Pegang HP landscape seperti setir</p>
+  </div>
+  <div id="padCtl" class="hidden">
+    <div class="topbar">
+      <span class="chip"><i class="dot" id="meDot"></i><b id="meName"></b></span>
+      <span class="chip" id="padHud">—</span>
+      <span class="spacer"></span>
+      <button id="btnMode" class="chipbtn">🎯 Gyro</button>
+      <button id="btnInv" class="chipbtn">⇄</button>
+      <button id="btnCal" class="chipbtn">⌖</button>
+    </div>
+    <div class="zones">
+      <div class="zone steer">
+        <div id="gyroView">
+          <svg id="wheel" viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="none" stroke="#e8edf7" stroke-width="9"/><circle cx="50" cy="50" r="10" fill="#e8edf7"/><path d="M50 50L12 62M50 50L88 62M50 50L50 92" stroke="#e8edf7" stroke-width="8" stroke-linecap="round"/><rect x="46" y="3" width="8" height="12" fill="#ff3b3b"/></svg>
+          <span>Miringkan HP seperti setir</span>
+        </div>
+        <div id="btnView" class="hidden">
+          <button id="bL" class="pbtn">◀</button>
+          <button id="bR" class="pbtn">▶</button>
+        </div>
+      </div>
+      <button id="bBrake" class="pbtn brake">REM</button>
+      <button id="bGas" class="pbtn gas">GAS</button>
+      <div id="padMsg" class="padmsg">
+        <div id="padMsgBig"></div>
+        <div id="padMsgSmall"></div>
+        <button id="btnVip" class="btn big hidden"></button>
+      </div>
+    </div>
+  </div>
+  <div class="rotate"><div>📱</div><p>Putar HP ke posisi <b>landscape</b></p></div>
+  <div id="padStatus" class="status hidden"></div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+(() => {
+'use strict';
+
+/* ================= UTIL ================= */
+const $ = s => document.querySelector(s);
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const COLORS = ['#ff3b3b','#2f80ff','#ffd21f','#2ecc71','#ff7ad9','#ff9a2f'];
+const MAX_PLAYERS = 6;
+const PREFIX = 'turboroom26-';
+const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+function show(id){ document.querySelectorAll('.screen').forEach(s => s.classList.toggle('hidden', s.id !== id)); }
+function lsGet(k, d){ try{ const v = localStorage.getItem(k); return v == null ? d : v; }catch(e){ return d; } }
+function lsSet(k, v){ try{ localStorage.setItem(k, v); }catch(e){} }
+function fmt(t){ if(t == null) return '--'; const m = Math.floor(t/60), s = t - m*60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(2); }
+let toastT = 0;
+function toast(msg, ms){
+  const el = $('#toast'); el.textContent = msg; el.classList.remove('hidden');
+  clearTimeout(toastT); toastT = setTimeout(() => el.classList.add('hidden'), ms || 2200);
+}
+function wake(){
+  try{
+    if(navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {});
+    document.addEventListener('visibilitychange', () => {
+      if(document.visibilityState === 'visible' && navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {});
+    });
+  }catch(e){}
+}
+function tryFullscreen(){
+  try{
+    const el = document.documentElement;
+    if(el.requestFullscreen){
+      el.requestFullscreen().then(() => {
+        try{ screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {}); }catch(e){}
+      }).catch(() => {});
+    }
+  }catch(e){}
+}
+
+/* ================= ROUTING ================= */
+const params = new URLSearchParams(location.search);
+const roomParam = (params.get('room') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+
+$('#btnHost').onclick = () => { tryFullscreen(); startHost(); };
+$('#btnJoin').onclick = () => {
+  const c = $('#inCode').value.toUpperCase().replace(/[^A-Z]/g, '');
+  if(c.length !== 4){ toast('Kode room 4 huruf'); return; }
+  location.href = location.pathname + '?room=' + c;
+};
+$('#inCode').addEventListener('keydown', e => { if(e.key === 'Enter') $('#btnJoin').click(); });
+
+if(roomParam.length === 4) startPad(roomParam);
+else if(params.has('host')) startHost();
+else { show('landing'); $('#btnHost').focus(); }
+
+/* ======================================================================
+   HOST (TV): simulasi game + koneksi
+   ====================================================================== */
+function startHost(){
+  show('host');
+  wake();
+  buildTrack();
+  renderTrack();
+  resize();
+  addEventListener('resize', resize);
+  addEventListener('keydown', e => { keys[e.code] = true; applyKbd(); });
+  addEventListener('keyup', e => { keys[e.code] = false; applyKbd(); });
+  $('#btnStart').onclick = requestStart;
+  $('#btnAgain').onclick = backToLobby;
+  $('#btnLaps').onclick = () => { LAPS = LAP_OPTIONS[(LAP_OPTIONS.indexOf(LAPS) + 1) % LAP_OPTIONS.length]; updateLobbyUI(); broadcastState(); };
+  $('#btnKbd').onclick = toggleKbd;
+  openRoom();
+  requestAnimationFrame(frame);
+  setTimeout(() => $('#btnStart').focus(), 100);
+}
+
+/* ---------- Trek ---------- */
+const WORLD_W = 2400, WORLD_H = 1500, TRACK_W = 180, HALF = TRACK_W / 2;
+const CTRL = [[600,300],[1200,220],[1800,300],[2150,550],[2000,850],[1600,1000],[1300,800],[1000,950],[1100,1250],[700,1300],[300,1100],[250,700]];
+let pts = [], N = 0, trackCanvas = null;
+
+function buildTrack(){
+  const dense = [], n = CTRL.length, SUB = 40;
+  for(let i = 0; i < n; i++){
+    const p0 = CTRL[(i-1+n)%n], p1 = CTRL[i], p2 = CTRL[(i+1)%n], p3 = CTRL[(i+2)%n];
+    for(let k = 0; k < SUB; k++){
+      const t = k / SUB, t2 = t*t, t3 = t2*t;
+      const f = j => 0.5 * ((2*p1[j]) + (-p0[j] + p2[j])*t + (2*p0[j] - 5*p1[j] + 4*p2[j] - p3[j])*t2 + (-p0[j] + 3*p1[j] - 3*p2[j] + p3[j])*t3);
+      dense.push([f(0), f(1)]);
+    }
+  }
+  const dn = dense.length, cum = [0];
+  for(let i = 1; i <= dn; i++){
+    const a = dense[i-1], b = dense[i % dn];
+    cum.push(cum[i-1] + Math.hypot(b[0]-a[0], b[1]-a[1]));
+  }
+  const L = cum[dn];
+  N = Math.round(L / 12);
+  pts = [];
+  let seg = 0;
+  for(let i = 0; i < N; i++){
+    const d = i * L / N;
+    while(seg < dn - 1 && cum[seg+1] < d) seg++;
+    const a = dense[seg], b = dense[(seg+1) % dn];
+    const u = (d - cum[seg]) / ((cum[seg+1] - cum[seg]) || 1);
+    pts.push({x: a[0] + (b[0]-a[0])*u, y: a[1] + (b[1]-a[1])*u, a: 0});
+  }
+  for(let i = 0; i < N; i++){
+    const nx = pts[(i+1)%N], pv = pts[(i-1+N)%N];
+    pts[i].a = Math.atan2(nx.y - pv.y, nx.x - pv.x);
+  }
+}
+
+function renderTrack(){
+  const c = document.createElement('canvas'); c.width = WORLD_W; c.height = WORLD_H;
+  const g = c.getContext('2d');
+  g.fillStyle = '#2f7d3a'; g.fillRect(0, 0, WORLD_W, WORLD_H);
+  g.fillStyle = 'rgba(0,0,0,.05)';
+  for(let x = 0; x < WORLD_W; x += 120) g.fillRect(x, 0, 60, WORLD_H);
+
+  // pohon (seeded)
+  let seed = 20261219;
+  const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+  for(let k = 0; k < 220; k++){
+    const x = 30 + rnd() * (WORLD_W - 60), y = 30 + rnd() * (WORLD_H - 60), r = 14 + rnd() * 14;
+    let ok = true;
+    for(let i = 0; i < N; i += 2){
+      const dx = pts[i].x - x, dy = pts[i].y - y;
+      if(dx*dx + dy*dy < (HALF + 60 + r) * (HALF + 60 + r)){ ok = false; break; }
+    }
+    if(!ok) continue;
+    g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.arc(x+5, y+7, r, 0, 7); g.fill();
+    g.fillStyle = '#1f5f2b'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+    g.fillStyle = '#2f8a3d'; g.beginPath(); g.arc(x-r*.25, y-r*.25, r*.6, 0, 7); g.fill();
+  }
+
+  const path = () => {
+    g.beginPath(); g.moveTo(pts[0].x, pts[0].y);
+    for(let i = 1; i < N; i++) g.lineTo(pts[i].x, pts[i].y);
+    g.closePath();
+  };
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  // kerb
+  path(); g.lineWidth = TRACK_W + 22; g.strokeStyle = '#f2f2f2'; g.setLineDash([]); g.stroke();
+  path(); g.lineWidth = TRACK_W + 22; g.strokeStyle = '#d33'; g.setLineDash([26, 26]); g.stroke();
+  // aspal
+  path(); g.lineWidth = TRACK_W; g.strokeStyle = '#3a3f4a'; g.setLineDash([]); g.stroke();
+  // garis tengah
+  path(); g.lineWidth = 4; g.strokeStyle = 'rgba(255,255,255,.45)'; g.setLineDash([26, 30]); g.stroke();
+  g.setLineDash([]);
+
+  // garis start/finish
+  g.save();
+  g.translate(pts[0].x, pts[0].y); g.rotate(pts[0].a);
+  const sq = 18, rows = Math.round(TRACK_W / sq);
+  for(let r = 0; r < rows; r++) for(let k = 0; k < 2; k++){
+    g.fillStyle = ((r + k) % 2) ? '#fff' : '#111';
+    g.fillRect(-sq + k*sq, -HALF + r*sq, sq, sq);
+  }
+  g.restore();
+  trackCanvas = c;
+}
+
+/* ---------- Canvas ---------- */
+const cv = $('#cv'), ctx = cv.getContext('2d');
+function resize(){
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.min(1920, Math.round(innerWidth * dpr));
+  const ratio = w / innerWidth;
+  cv.width = w; cv.height = Math.round(innerHeight * ratio);
+}
+function rr(g, x, y, w, h, r){
+  g.beginPath(); g.moveTo(x+r, y); g.lineTo(x+w-r, y); g.quadraticCurveTo(x+w, y, x+w, y+r);
+  g.lineTo(x+w, y+h-r); g.quadraticCurveTo(x+w, y+h, x+w-r, y+h); g.lineTo(x+r, y+h);
+  g.quadraticCurveTo(x, y+h, x, y+h-r); g.lineTo(x, y+r); g.quadraticCurveTo(x, y, x+r, y); g.closePath();
+}
+
+/* ---------- State game ---------- */
+const LAP_OPTIONS = [3, 5, 8];
+let LAPS = 3;
+let phase = 'lobby'; // lobby | countdown | race | results
+const players = new Map();
+let cars = [], cdT = 0, raceT = 0, finishCount = 0, firstFinish = null, lastT = 0, hudT = 0, cdHide = 0;
+const keys = {};
+
+// fisika
+const ACC = 300, BRAKE_F = 560, MAXV = 380, MAXREV = 110, GRIP = 6, TURN = 2.6, CAR_R = 17;
+
+function vip(){ for(const p of players.values()) if(p.conn && !p.isKbd) return p; return null; }
+function freeSlot(){
+  const used = new Set([...players.values()].map(p => p.slot));
+  for(let i = 0; i < MAX_PLAYERS; i++) if(!used.has(i)) return i;
+  return -1;
+}
+function cleanName(s){ return String(s || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 12); }
+function send(p, msg){ if(p.conn && p.conn.open){ try{ p.conn.send(msg); }catch(e){} } }
+function broadcast(msg){ players.forEach(p => send(p, msg)); }
+function stateMsg(p){ return {t:'state', phase, vip: p === vip(), laps: LAPS, inRace: cars.some(c => c.p === p)}; }
+function broadcastState(){ players.forEach(p => send(p, stateMsg(p))); }
+
+/* ---------- Jaringan (PeerJS) ---------- */
+let peer = null, roomCode = '';
+function genCode(){
+  const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; let s = '';
+  for(let i = 0; i < 4; i++) s += L[Math.floor(Math.random() * L.length)];
+  return s;
+}
+function openRoom(){
+  roomCode = genCode();
+  $('#roomCode').textContent = roomCode;
+  try{ peer && peer.destroy(); }catch(e){}
+  const pr = new Peer(PREFIX + roomCode);
+  peer = pr;
+  pr.on('open', () => { setupQR(); updateLobbyUI(); });
+  pr.on('connection', onConn);
+  pr.on('disconnected', () => { try{ pr.reconnect(); }catch(e){} });
+  pr.on('error', e => {
+    if(e.type === 'unavailable-id'){ openRoom(); return; }
+    toast('Jaringan: ' + e.type, 3500);
+  });
+}
+function setupQR(){
+  const url = location.href.split(/[?#]/)[0] + '?room=' + roomCode;
+  $('#joinUrl').textContent = url.replace(/^https?:\/\//, '');
+  const box = $('#qr'); box.innerHTML = '';
+  try{ new QRCode(box, {text: url, width: 220, height: 220, correctLevel: QRCode.CorrectLevel.M}); }catch(e){}
+}
+function onConn(conn){
+  conn.on('data', d => onMsg(conn, d));
+  conn.on('close', () => onLeave(conn));
+  conn.on('error', () => onLeave(conn));
+}
+function findPlayer(conn){ for(const p of players.values()) if(p.conn === conn) return p; return null; }
+function onMsg(conn, d){
+  if(!d || typeof d !== 'object') return;
+  if(d.t === 'join'){ handleJoin(conn, d); return; }
+  const p = findPlayer(conn); if(!p) return;
+  if(d.t === 'in'){
+    p.input.s = clamp(+d.s || 0, -1, 1);
+    p.input.g = clamp(+d.g || 0, 0, 1);
+    p.input.b = clamp(+d.b || 0, 0, 1);
+    p.lastIn = performance.now();
+  } else if(d.t === 'start'){
+    if(p === vip()) requestStart();
+  } else if(d.t === 'again'){
+    if(p === vip() && phase === 'results') backToLobby();
+  }
+}
+function handleJoin(conn, d){
+  const pid = String(d.pid || conn.peer).slice(0, 40);
+  const name = cleanName(d.name);
+  let p = players.get(pid);
+  if(p){
+    if(p.conn && p.conn !== conn){ try{ p.conn.close(); }catch(e){} }
+    p.conn = conn; p.dc = false; if(name) p.name = name;
+  } else {
+    const slot = freeSlot();
+    if(slot < 0){ try{ conn.send({t:'full'}); }catch(e){} setTimeout(() => { try{ conn.close(); }catch(e){} }, 400); return; }
+    p = {pid, slot, name: name || ('Pemain ' + (slot + 1)), color: COLORS[slot], conn, input: {s:0,g:0,b:0}, dc: false, isKbd: false, lastIn: 0};
+    players.set(pid, p);
+  }
+  send(p, Object.assign({t:'welcome', name: p.name, color: p.color, slot: p.slot}, stateMsg(p)));
+  updateLobbyUI();
+  broadcastState();
+}
+function onLeave(conn){
+  const p = findPlayer(conn); if(!p) return;
+  p.conn = null;
+  if(phase === 'lobby' || phase === 'results') players.delete(p.pid);
+  else p.dc = true;
+  updateLobbyUI(); broadcastState();
+}
+
+/* ---------- Lobby UI ---------- */
+function updateLobbyUI(){
+  const arr = [...players.values()].sort((a, b) => a.slot - b.slot);
+  const v = vip();
+  $('#pCount').textContent = arr.length;
+  $('#plist').innerHTML = arr.map(p => '<li><i class="dot" style="background:' + p.color + '"></i><span>' + esc(p.name) + '</span>' +
+    (p === v ? '<em>👑</em>' : '') + (p.isKbd ? '<em>⌨️</em>' : '') + (p.dc ? '<em>⚠️</em>' : '') + '</li>').join('') || '<li class="empty">Belum ada pemain…</li>';
+  $('#btnStart').disabled = arr.length === 0 || phase !== 'lobby';
+  $('#btnLaps').textContent = 'Lap: ' + LAPS;
+  $('#btnKbd').textContent = players.has('kbd') ? '– Keyboard (tes)' : '+ Keyboard (tes)';
+}
+function toggleKbd(){
+  if(phase !== 'lobby') return;
+  if(players.has('kbd')){ players.delete('kbd'); }
+  else {
+    const slot = freeSlot(); if(slot < 0){ toast('Room penuh'); return; }
+    players.set('kbd', {pid:'kbd', slot, name:'Keyboard', color: COLORS[slot], conn: null, input:{s:0,g:0,b:0}, dc:false, isKbd:true, lastIn:0});
+    toast('Pemain tes: panah / WASD');
+  }
+  updateLobbyUI(); broadcastState();
+}
+function applyKbd(){
+  const p = players.get('kbd'); if(!p) return;
+  p.input.s = ((keys.ArrowRight || keys.KeyD) ? 1 : 0) - ((keys.ArrowLeft || keys.KeyA) ? 1 : 0);
+  p.input.g = (keys.ArrowUp || keys.KeyW) ? 1 : 0;
+  p.input.b = (keys.ArrowDown || keys.KeyS) ? 1 : 0;
+}
+
+/* ---------- Alur balapan ---------- */
+function showCd(txt, hideAfter){
+  const el = $('#countdown');
+  clearTimeout(cdHide);
+  el.textContent = txt; el.classList.remove('hidden');
+  el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
+  if(hideAfter) cdHide = setTimeout(() => el.classList.add('hidden'), hideAfter);
+}
+function requestStart(){
+  if(phase !== 'lobby' || players.size === 0) return;
+  cars = [];
+  [...players.values()].filter(p => !p.dc).sort((a, b) => a.slot - b.slot).forEach(p => {
+    cars.push({p, name: p.name, color: p.color, x:0, y:0, a:0, vx:0, vy:0, idx:0, total:0, dist:0,
+      lapsDone:0, lapStart:0, best:null, finished:false, finishTime:null, finishOrder:0, bumpT:0});
+  });
+  if(!cars.length) return;
+  placeCars();
+  phase = 'countdown'; cdT = 3; raceT = 0; finishCount = 0; firstFinish = null;
+  $('#lobby').classList.add('hidden'); $('#results').classList.add('hidden'); $('#hud').classList.remove('hidden');
+  broadcastState(); showCd('3'); broadcast({t:'cd', n:3}); updateBoard();
+}
+function placeCars(){
+  cars.forEach((c, k) => {
+    const row = Math.floor(k / 2), side = (k % 2) ? 1 : -1;
+    const back = 4 + row * 5 + (side > 0 ? 2 : 0);
+    const idx = (N - back) % N, q = pts[idx];
+    const nx = -Math.sin(q.a), ny = Math.cos(q.a);
+    c.x = q.x + nx * side * 34; c.y = q.y + ny * side * 34; c.a = q.a;
+    c.vx = c.vy = 0; c.idx = idx; c.total = -back;
+  });
+}
+function backToLobby(){
+  cars = []; phase = 'lobby';
+  [...players.values()].forEach(p => { if(p.dc) players.delete(p.pid); p.input = {s:0,g:0,b:0}; });
+  $('#results').classList.add('hidden'); $('#hud').classList.add('hidden'); $('#countdown').classList.add('hidden');
+  $('#lobby').classList.remove('hidden');
+  updateLobbyUI(); broadcastState();
+  setTimeout(() => $('#btnStart').focus(), 50);
+}
+function lapNow(c){ return Math.min(Math.max(0, Math.floor(c.total / N)) + 1, LAPS); }
+function ranked(){
+  return cars.slice().sort((a, b) => {
+    if(a.finished && b.finished) return a.finishOrder - b.finishOrder;
+    if(a.finished) return -1; if(b.finished) return 1;
+    return b.total - a.total;
+  });
+}
+function updateBoard(){
+  const r = ranked();
+  $('#board').innerHTML = r.map((c, i) => '<div class="brow"><b>' + (i+1) + '</b><i class="dot" style="background:' + c.color + '"></i><span>' + esc(c.name) + '</span><em>' + (c.finished ? '🏁' : 'L' + lapNow(c)) + '</em></div>').join('');
+  if(r[0]) $('#lapTxt').textContent = 'LAP ' + lapNow(r[0]) + '/' + LAPS;
+  $('#timeTxt').textContent = (phase === 'race' || phase === 'results') ? fmt(raceT) : '0:00.00';
+}
+function sendHud(){
+  const r = ranked();
+  r.forEach((c, i) => send(c.p, {t:'hud', pos: i+1, n: r.length, lap: lapNow(c), laps: LAPS, spd: Math.round(Math.hypot(c.vx, c.vy) * 0.4)}));
+}
+function checkEnd(){
+  const alive = cars.filter(c => !c.p.dc);
+  const allDone = alive.every(c => c.finished);
+  if(allDone || alive.length === 0 || (firstFinish !== null && raceT - firstFinish > 20)) endRace();
+}
+function endRace(){
+  phase = 'results';
+  const r = ranked();
+  $('#resList').innerHTML = r.map((c, i) => '<li><span class="m">' + (['🥇','🥈','🥉'][i] || (i+1) + '.') + '</span><i class="dot" style="background:' + c.color + '"></i><span class="n">' + esc(c.name) + '</span><span class="t">' + (c.finished ? fmt(c.finishTime) : 'DNF') + '</span><span class="b">⚡ ' + fmt(c.best) + '</span></li>').join('');
+  $('#results').classList.remove('hidden');
+  r.forEach((c, i) => send(c.p, {t:'res', rank: i+1, n: r.length, time: c.finished ? c.finishTime : null, best: c.best}));
+  broadcastState(); updateBoard();
+  setTimeout(() => $('#btnAgain').focus(), 50);
+}
+
+/* ---------- Fisika ---------- */
+function stepCar(c, dt){
+  const p = c.p, now = performance.now();
+  let inp = {s:0, g:0, b:0};
+  if(phase === 'race' && !c.finished && !p.dc && (p.isKbd || now - p.lastIn < 700)) inp = p.input;
+  const fx = Math.cos(c.a), fy = Math.sin(c.a), rx = -fy, ry = fx;
+  let vf = c.vx * fx + c.vy * fy, vl = c.vx * rx + c.vy * ry;
+  const off = c.dist > HALF + 4;
+  const maxv = off ? MAXV * 0.45 : MAXV;
+
+  if(inp.g > 0){
+    if(vf < maxv) vf = Math.min(maxv, vf + ACC * inp.g * dt);
+  } else {
+    vf -= vf * 0.8 * dt; vf -= Math.sign(vf) * Math.min(Math.abs(vf), 18 * dt);
+  }
+  if(vf > maxv) vf -= (vf - maxv) * 3 * dt;
+  if(inp.b > 0){
+    if(vf > 5) vf = Math.max(0, vf - BRAKE_F * dt);
+    else vf = Math.max(-MAXREV, vf - ACC * 0.6 * dt);
+  }
+  if(off) vf -= vf * 1.0 * dt;
+  vl *= Math.exp(-GRIP * (off ? 0.6 : 1) * dt);
+
+  const sf = clamp(Math.abs(vf) / 120, 0, 1);
+  const tr = TURN * (1 - 0.35 * clamp(Math.abs(vf) / MAXV, 0, 1));
+  c.a += inp.s * tr * sf * (vf >= 0 ? 1 : -1) * dt;
+
+  const nfx = Math.cos(c.a), nfy = Math.sin(c.a);
+  c.vx = nfx * vf + (-nfy) * vl; c.vy = nfy * vf + nfx * vl;
+  c.x = clamp(c.x + c.vx * dt, 20, WORLD_W - 20);
+  c.y = clamp(c.y + c.vy * dt, 20, WORLD_H - 20);
+  if(c.bumpT > 0) c.bumpT -= dt;
+}
+function collide(){
+  for(let i = 0; i < cars.length; i++) for(let j = i + 1; j < cars.length; j++){
+    const a = cars[i], b = cars[j];
+    const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy), min = CAR_R * 2;
+    if(d < min && d > 0.01){
+      const nx = dx / d, ny = dy / d, ov = min - d;
+      a.x -= nx * ov / 2; a.y -= ny * ov / 2; b.x += nx * ov / 2; b.y += ny * ov / 2;
+      const rel = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+      if(rel < 0){
+        const j2 = -(1 + 0.45) * rel / 2;
+        a.vx -= j2 * nx; a.vy -= j2 * ny; b.vx += j2 * nx; b.vy += j2 * ny;
+        if(-rel > 70) [a, b].forEach(c => { if(c.bumpT <= 0){ c.bumpT = 0.3; send(c.p, {t:'bump'}); } });
+      }
+    }
+  }
+}
+function progress(c){
+  let best = 1e18, bi = c.idx;
+  for(let j = -40; j <= 40; j++){
+    const k = (c.idx + j + N) % N, q = pts[k];
+    const dx = q.x - c.x, dy = q.y - c.y, d = dx*dx + dy*dy;
+    if(d < best){ best = d; bi = k; }
+  }
+  c.dist = Math.sqrt(best);
+  let dl = bi - c.idx;
+  if(dl > N / 2) dl -= N; else if(dl < -N / 2) dl += N;
+  c.total += dl; c.idx = bi;
+  if(c.dist > HALF * 3.2){ // terlalu jauh: kembalikan ke trek
+    const q = pts[c.idx]; c.x = q.x; c.y = q.y; c.a = q.a; c.vx = c.vy = 0; c.dist = 0;
+  }
+  if(phase === 'race' && !c.finished){
+    const ld = Math.floor(c.total / N);
+    if(ld > c.lapsDone && ld >= 1){
+      const lt = raceT - c.lapStart; c.lapStart = raceT; c.lapsDone = ld;
+      if(c.best == null || lt < c.best) c.best = lt;
+      if(ld >= LAPS){
+        c.finished = true; c.finishTime = raceT; c.finishOrder = ++finishCount;
+        if(firstFinish === null) firstFinish = raceT;
+        send(c.p, {t:'fin', rank: c.finishOrder});
+      }
+    }
+  }
+}
+
+/* ---------- Loop ---------- */
+function update(dt){
+  if(phase === 'countdown'){
+    const prev = Math.ceil(cdT); cdT -= dt;
+    if(cdT <= 0){
+      phase = 'race'; raceT = 0;
+      showCd('GO!', 900); broadcastState(); broadcast({t:'cd', n:0});
+    } else {
+      const n = Math.ceil(cdT);
+      if(n !== prev){ showCd(String(n)); broadcast({t:'cd', n}); }
+    }
+  }
+  if(phase === 'race') raceT += dt;
+  if(!cars.length) return;
+  for(const c of cars) stepCar(c, dt);
+  collide();
+  for(const c of cars) progress(c);
+  if(phase === 'race') checkEnd();
+  hudT += dt;
+  if(hudT > 0.2){ hudT = 0; updateBoard(); if(phase === 'race') sendHud(); }
+}
+function drawCar(c){
+  ctx.save();
+  ctx.translate(c.x, c.y);
+  ctx.font = 'bold 20px system-ui,sans-serif'; ctx.textAlign = 'center';
+  ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.fillStyle = '#fff';
+  const label = c.name + (c.finished ? ' 🏁' : '');
+  ctx.strokeText(label, 0, -30); ctx.fillText(label, 0, -30);
+  ctx.rotate(c.a);
+  ctx.fillStyle = 'rgba(0,0,0,.3)'; rr(ctx, -16, -6, 38, 20, 6); ctx.fill();
+  ctx.fillStyle = '#111';
+  ctx.fillRect(-14, -13, 9, 4); ctx.fillRect(8, -13, 9, 4); ctx.fillRect(-14, 9, 9, 4); ctx.fillRect(8, 9, 9, 4);
+  ctx.fillStyle = c.color; rr(ctx, -19, -10, 38, 20, 6); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.fillRect(-19, -2, 6, 4);
+  ctx.fillStyle = 'rgba(15,20,30,.88)'; rr(ctx, -5, -7, 13, 14, 3); ctx.fill();
+  ctx.fillStyle = '#fff7b0'; ctx.fillRect(16, -8, 3, 4); ctx.fillRect(16, 4, 3, 4);
+  ctx.fillStyle = (c.p.input.b > 0 && phase === 'race') ? '#ff2020' : '#8a1a1a';
+  ctx.fillRect(-20, -8, 2, 4); ctx.fillRect(-20, 4, 2, 4);
+  ctx.restore();
+}
+function draw(){
+  const w = cv.width, h = cv.height;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = '#10151f'; ctx.fillRect(0, 0, w, h);
+  const s = Math.min(w / WORLD_W, h / WORLD_H);
+  ctx.setTransform(s, 0, 0, s, (w - WORLD_W * s) / 2, (h - WORLD_H * s) / 2);
+  if(trackCanvas) ctx.drawImage(trackCanvas, 0, 0);
+  for(const c of cars) drawCar(c);
+}
+function frame(ts){
+  requestAnimationFrame(frame);
+  if(!lastT) lastT = ts;
+  let dt = (ts - lastT) / 1000; lastT = ts;
+  if(dt > 0.05) dt = 0.05;
+  update(dt); draw();
+}
+
+/* ======================================================================
+   PAD (HP): kontrol
+   ====================================================================== */
+function startPad(room){
+  show('pad');
+  $('#padRoom').textContent = room;
+  $('#inName').value = lsGet('tr_name', '');
+
+  let pid = ''; try{ pid = sessionStorage.getItem('tr_pid') || ''; }catch(e){}
+  if(!pid){ pid = Math.random().toString(36).slice(2, 10) + Date.now().toString(36); try{ sessionStorage.setItem('tr_pid', pid); }catch(e){} }
+
+  let padPeer = null, conn = null, connected = false, gen = 0, retryT = 0, joinTimer = 0, noRetry = false;
+  let name = '', mode = lsGet('tr_mode', 'gyro'), inv = lsGet('tr_inv', '0') === '1';
+  let gp = 'lobby', isVip = false, inRace = false, finished = false, finRank = 0, resBig = '', resSmall = '';
+  let gas = 0, brake = 0, kL = false, kR = false, steer = 0;
+  let tilt = 0, center = 0, gotMotion = false, motionInit = false, vipAction = null;
+
+  const psend = m => { if(conn && connected){ try{ conn.send(m); }catch(e){} } };
+
+  function setStatus(t){ const el = $('#padStatus'); if(!t){ el.classList.add('hidden'); return; } el.textContent = t; el.classList.remove('hidden'); }
+  function setMsg(big, small, btn, act){
+    const m = $('#padMsg');
+    if(!big && !btn){ m.classList.add('hidden'); vipAction = null; return; }
+    m.classList.remove('hidden');
+    $('#padMsgBig').textContent = big || ''; $('#padMsgSmall').textContent = small || '';
+    const b = $('#btnVip');
+    if(btn){ b.textContent = btn; b.classList.remove('hidden'); vipAction = act; } else { b.classList.add('hidden'); vipAction = null; }
+  }
+  $('#btnVip').onclick = () => { if(vipAction) vipAction(); };
+
+  function refreshUI(){
+    if(!connected) return;
+    if(gp === 'lobby'){
+      isVip ? setMsg('Siap?', 'Tunggu semua pemain masuk, lalu mulai', '▶ MULAI BALAPAN', () => psend({t:'start'}))
+            : setMsg('Menunggu…', 'Pemain pertama (👑) atau TV akan memulai');
+    } else if(gp === 'countdown'){
+      if(!inRace) setMsg('Ronde berjalan', 'Tunggu ronde berikutnya'); else setMsg('Bersiap…', '');
+    } else if(gp === 'race'){
+      if(!inRace) setMsg('Ronde berjalan', 'Tunggu ronde berikutnya');
+      else if(finished) setMsg('🏁 Finish! #' + finRank, 'Menunggu pemain lain…');
+      else setMsg('');
+    } else if(gp === 'results'){
+      setMsg(resBig || 'Selesai', resSmall || '', isVip ? '🔁 MAIN LAGI' : null, () => psend({t:'again'}));
+    }
+  }
+
+  function setMode(m){
+    mode = m; lsSet('tr_mode', m);
+    $('#gyroView').classList.toggle('hidden', m !== 'gyro');
+    $('#btnView').classList.toggle('hidden', m !== 'btn');
+    $('#btnMode').textContent = m === 'gyro' ? '🎯 Gyro' : '🔘 Tombol';
+    $('#btnInv').classList.toggle('hidden', m !== 'gyro');
+    $('#btnCal').classList.toggle('hidden', m !== 'gyro');
+    if(m === 'gyro') initMotion();
+  }
+
+  /* ---- Gyro ---- */
+  function onMotion(e){
+    const a = e.accelerationIncludingGravity;
+    if(!a || a.x == null || a.y == null) return;
+    gotMotion = true;
+    let gx = a.x, gy = a.y;
+    if(IOS){ gx = -gx; gy = -gy; }
+    const phi = Math.atan2(gx, gy) * 180 / Math.PI;
+    let ang = (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle : (window.orientation || 0);
+    if(ang > 180) ang -= 360;
+    tilt = ((phi - ang + 540) % 360) - 180;
+  }
+  function initMotion(){
+    if(motionInit) return; motionInit = true;
+    const start = () => {
+      window.addEventListener('devicemotion', onMotion);
+      setTimeout(() => { if(!gotMotion && mode === 'gyro'){ setMode('btn'); toast('Sensor gerak tidak tersedia → pakai tombol', 3000); } }, 2500);
+    };
+    if(typeof DeviceMotionEvent === 'undefined'){ setMode('btn'); return; }
+    if(typeof DeviceMotionEvent.requestPermission === 'function'){
+      DeviceMotionEvent.requestPermission().then(r => { if(r === 'granted') start(); else { motionInit = false; setMode('btn'); } }).catch(() => { motionInit = false; setMode('btn'); });
+    } else start();
+  }
+  function calibrate(){ center = tilt; }
+  function steerTarget(){
+    if(mode === 'btn') return (kR ? 1 : 0) - (kL ? 1 : 0);
+    const rel = ((tilt - center + 540) % 360) - 180;
+    const dz = 4, range = 38;
+    let v = 0; if(Math.abs(rel) > dz) v = (Math.abs(rel) - dz) / (range - dz) * Math.sign(rel);
+    v = clamp(v, -1, 1);
+    return -v * (inv ? -1 : 1);
+  }
+
+  /* ---- Tombol ---- */
+  function hold(el, setter){
+    const on = e => { e.preventDefault(); try{ el.setPointerCapture(e.pointerId); }catch(_){} el.classList.add('on'); setter(true); };
+    const off = e => { e.preventDefault(); el.classList.remove('on'); setter(false); };
+    el.addEventListener('pointerdown', on);
+    el.addEventListener('pointerup', off);
+    el.addEventListener('pointercancel', off);
+    el.addEventListener('contextmenu', e => e.preventDefault());
+  }
+  hold($('#bGas'), v => gas = v ? 1 : 0);
+  hold($('#bBrake'), v => brake = v ? 1 : 0);
+  hold($('#bL'), v => kL = v);
+  hold($('#bR'), v => kR = v);
+  document.addEventListener('touchmove', e => e.preventDefault(), {passive: false});
+  document.addEventListener('contextmenu', e => e.preventDefault());
+  document.addEventListener('gesturestart', e => e.preventDefault());
+
+  $('#btnMode').onclick = () => setMode(mode === 'gyro' ? 'btn' : 'gyro');
+  $('#btnInv').onclick = () => { inv = !inv; lsSet('tr_inv', inv ? '1' : '0'); toast(inv ? 'Arah setir dibalik' : 'Arah setir normal'); };
+  $('#btnCal').onclick = () => { calibrate(); toast('Posisi tengah diset'); };
+
+  /* ---- Loop kirim input ---- */
+  let wasRacing = false;
+  setInterval(() => {
+    const tgt = steerTarget();
+    steer += (tgt - steer) * (mode === 'btn' ? 0.4 : 0.6);
+    if(Math.abs(steer) < 0.005) steer = 0;
+    $('#wheel').style.transform = 'rotate(' + (steer * 75).toFixed(1) + 'deg)';
+    const racing = connected && gp === 'race' && inRace && !finished;
+    if(racing) psend({t:'in', s: +steer.toFixed(2), g: gas, b: brake});
+    else if(wasRacing) psend({t:'in', s:0, g:0, b:0});
+    wasRacing = racing;
+  }, 33);
+
+  /* ---- Pesan dari host ---- */
+  function applyState(d){
+    const prev = gp;
+    gp = d.phase; isVip = !!d.vip; inRace = !!d.inRace;
+    if(gp === 'countdown' && prev !== 'countdown'){ finished = false; finRank = 0; resBig = resSmall = ''; calibrate(); }
+    if(gp === 'lobby'){ finished = false; resBig = resSmall = ''; }
+    refreshUI();
+  }
+  function onHost(d){
+    if(!d || typeof d !== 'object') return;
+    if(d.t === 'welcome'){
+      $('#meName').textContent = d.name; $('#meDot').style.background = d.color;
+      applyState(d);
+    } else if(d.t === 'state'){
+      applyState(d);
+    } else if(d.t === 'cd'){
+      if(d.n > 0){ if(inRace && gp === 'countdown') setMsg(String(d.n), ''); }
+      try{ navigator.vibrate && navigator.vibrate(d.n > 0 ? 40 : 200); }catch(e){}
+    } else if(d.t === 'hud'){
+      $('#padHud').textContent = 'P' + d.pos + '/' + d.n + ' · Lap ' + d.lap + '/' + d.laps + ' · ' + d.spd + ' km/j';
+    } else if(d.t === 'fin'){
+      finished = true; finRank = d.rank; refreshUI();
+    } else if(d.t === 'res'){
+      resBig = d.time != null ? ('Posisi #' + d.rank) : 'Tidak finish';
+      resSmall = (d.time != null ? 'Waktu ' + fmt(d.time) + ' · ' : '') + (d.best != null ? 'Lap terbaik ' + fmt(d.best) : '');
+      refreshUI();
+    } else if(d.t === 'bump'){
+      try{ navigator.vibrate && navigator.vibrate(45); }catch(e){}
+    } else if(d.t === 'full'){
+      noRetry = true; setStatus('Room penuh (maks 6 pemain).');
+    }
+  }
+
+  /* ---- Koneksi ---- */
+  function scheduleRetry(ms){ if(noRetry) return; clearTimeout(retryT); retryT = setTimeout(connect, ms); }
+  function connect(){
+    const my = ++gen;
+    connected = false;
+    clearTimeout(joinTimer);
+    setStatus('Menghubungkan ke room ' + room + '…');
+    try{ padPeer && padPeer.destroy(); }catch(e){}
+    const pr = new Peer();
+    padPeer = pr;
+    pr.on('open', () => {
+      if(my !== gen) return;
+      conn = pr.connect(PREFIX + room, {reliable: true, serialization: 'json'});
+      conn.on('open', () => {
+        if(my !== gen) return;
+        connected = true; clearTimeout(joinTimer); setStatus('');
+        psend({t:'join', pid, name});
+      });
+      conn.on('data', d => { if(my === gen) onHost(d); });
+      const closed = () => {
+        if(my !== gen || noRetry) return;
+        connected = false; gas = brake = 0;
+        setStatus('Terputus…\nMenyambung ulang'); scheduleRetry(1500);
+      };
+      conn.on('close', closed); conn.on('error', closed);
+      joinTimer = setTimeout(() => { if(my === gen && !connected){ setStatus('Tidak ada respon dari TV…\nMencoba lagi'); scheduleRetry(500); } }, 10000);
+    });
+    pr.on('error', e => {
+      if(my !== gen) return;
+      if(e.type === 'peer-unavailable') setStatus('Room ' + room + ' tidak ditemukan.\nMenunggu TV…');
+      else setStatus('Gangguan koneksi (' + e.type + ')\nMencoba lagi…');
+      scheduleRetry(3000);
+    });
+  }
+
+  $('#btnPadJoin').onclick = () => {
+    name = $('#inName').value.trim().slice(0, 12); lsSet('tr_name', name);
+    $('#padJoin').classList.add('hidden'); $('#padCtl').classList.remove('hidden');
+    document.body.classList.add('playing');
+    setMode(mode);
+    tryFullscreen(); wake();
+    setMsg('Menghubungkan…', '');
+    connect();
+  };
+  $('#inName').addEventListener('keydown', e => { if(e.key === 'Enter') $('#btnPadJoin').click(); });
+}
+
+})();
+</script>
+</body>
+</html>

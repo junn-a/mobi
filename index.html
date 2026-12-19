@@ -81,6 +81,9 @@ input:focus{border-color:var(--acc)}
 #bCheer small{font-size:clamp(14px,3vh,20px);font-weight:800}
 #bCheer.on{filter:brightness(1.3);transform:scale(.97)}
 .status{position:absolute;top:0;left:0;right:0;bottom:0;z-index:30;background:rgba(16,36,26,.96);display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;font-size:20px;white-space:pre-line}
+#cmd{position:absolute;top:84px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.55);border-radius:28px;padding:8px 34px;text-align:center;font-weight:800;font-size:clamp(20px,3vw,40px);pointer-events:none}
+#cmd b{color:var(--acc);font-size:1.6em;margin-left:.2em}
+#cmd small{display:block;font-size:.55em;color:var(--mut)}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#000c;color:#fff;padding:10px 18px;border-radius:999px;z-index:99;font-size:clamp(14px,1.6vw,20px);max-width:90vw;text-align:center}
 </style>
 </head>
@@ -112,6 +115,7 @@ input:focus{border-color:var(--acc)}
     <div id="roomTag">Kode <b id="tagCode">----</b></div>
   </div>
   <div id="flash" class="hidden"></div>
+  <div id="cmd" class="hidden"></div>
 
   <div id="lobby">
     <h1>🍎 BUAH BARENG</h1>
@@ -122,6 +126,7 @@ input:focus{border-color:var(--acc)}
     <ul id="plist"></ul>
     <div class="btnrow">
       <button id="btnTarget" class="btn alt">Target: 20</button>
+      <button id="btnMode" class="btn alt">Mode: Buah</button>
       <button id="btnKbd" class="btn alt">+ Keyboard (tes)</button>
     </div>
     <button id="btnStart" class="btn big">▶ MULAI</button>
@@ -292,6 +297,7 @@ function startHost(){
   $('#btnSetup').onclick = backToLobby;
   $('#btnTarget').onclick = () => { TARGET = TARGET_OPTS[(TARGET_OPTS.indexOf(TARGET) + 1) % TARGET_OPTS.length]; updateLobbyUI(); updateHud(); broadcastState(); };
   $('#btnKbd').onclick = toggleKbd;
+  $('#btnMode').onclick = () => { MODE = MODE === 'fruit' ? 'huruf' : 'fruit'; updateLobbyUI(); };
   updateLobbyUI();
   openRoom();
   requestAnimationFrame(frame);
@@ -300,7 +306,7 @@ function startHost(){
 
 function resize(){
   const dpr = window.devicePixelRatio || 1;
-  const w = Math.min(1920, Math.round(innerWidth * dpr));
+  const w = Math.min(1280, Math.round(innerWidth * dpr));
   const ratio = w / innerWidth;
   cv.width = w; cv.height = Math.round(innerHeight * ratio);
 }
@@ -322,15 +328,15 @@ function buildBg(){
   // jalan tanah
   g.fillStyle = 'rgba(214,170,110,.45)';
   g.beginPath(); g.ellipse(WORLD_W / 2, WORLD_H * 0.58, 520, 230, 0, 0, 7); g.fill();
-  // bunga
-  g.textAlign = 'center'; g.textBaseline = 'middle';
-  const flowers = ['🌼','🌷','🌸','🌻'];
-  g.font = '30px ' + EF;
-  for(let i = 0; i < 46; i++) g.fillText(flowers[Math.floor(rnd() * flowers.length)], 40 + rnd() * (WORLD_W - 80), 120 + rnd() * (WORLD_H - 160));
-  // pohon di tepi
-  g.font = '120px ' + EF;
-  const trees = [[70,170],[1530,170],[60,480],[1540,500],[80,800],[1520,810],[420,860],[1180,860],[800,865]];
-  trees.forEach(t => g.fillText('🌳', t[0], t[1]));
+  g.lineCap = 'round';
+  for(let i = 0; i < 1400; i++){ const x = rnd() * WORLD_W, y = rnd() * WORLD_H, h = 8 + rnd() * 14; g.strokeStyle = rnd() < .5 ? 'rgba(40,120,50,.35)' : 'rgba(190,240,120,.35)'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 3, y - h * .6, x + (rnd() - .5) * 8, y - h); g.stroke(); }
+  const fc = ['#fff','#ffd23f','#ff7ab6','#ff9f43'];
+  for(let i = 0; i < 46; i++){
+    const x = 40 + rnd() * (WORLD_W - 80), y = 120 + rnd() * (WORLD_H - 160); g.fillStyle = fc[Math.floor(rnd() * 4)];
+    for(let k = 0; k < 5; k++){ const a = k * 1.2566; g.beginPath(); g.arc(x + Math.cos(a) * 7, y + Math.sin(a) * 7, 5.5, 0, 7); g.fill(); }
+    g.fillStyle = '#ff8c00'; g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill();
+  }
+  [[70,170],[1530,170],[60,480],[1540,500],[80,800],[1520,810],[420,860],[1180,860],[800,865]].forEach(t => tree(g, t[0], t[1]));
   bgCanvas = c;
 }
 
@@ -449,6 +455,7 @@ function updateLobbyUI(){
   $('#plist').innerHTML = arr.map(p => '<li>' + p.emoji + ' ' + esc(p.name) + (p === v ? ' 👑' : '') + (p.isKbd ? ' ⌨️' : '') + (p.dc ? ' 💤' : '') + '</li>').join('') || '<li class="empty">Belum ada pemain…</li>';
   $('#btnStart').disabled = arr.length === 0;
   $('#btnTarget').textContent = 'Target: ' + TARGET + ' 🍎';
+  $('#btnMode').textContent = 'Mode: ' + (MODE === 'huruf' ? '🔤 Huruf' : '🍎 Buah');
   $('#btnKbd').textContent = players.has('kbd') ? '– Keyboard (tes)' : '+ Keyboard (tes)';
 }
 function updateHud(){
@@ -468,13 +475,14 @@ function startRound(){
   if(players.size === 0) return;
   phase = 'play'; team = 0; playT = 0; fruits = []; spawnT = 1; bigT = 7;
   players.forEach(p => { p.count = 0; });
-  for(let i = 0; i < 4; i++) spawnFruit(false);
+  $('#cmd').classList.add('hidden');
+  if(MODE === 'huruf') newLetterRound(); else for(let i = 0; i < 4; i++) spawnFruit(false);
   $('#lobby').classList.add('hidden'); $('#results').classList.add('hidden'); $('#hud').classList.remove('hidden');
   updateHud(); broadcastState(); sendScore();
   sfx.start(); flash('AYO! 🍎', 1100); say('Ayo kumpulkan buah!');
 }
 function backToLobby(){
-  phase = 'lobby'; fruits = [];
+  phase = 'lobby'; fruits = []; $('#cmd').classList.add('hidden');
   players.forEach(p => { if(p.dc) players.delete(p.pid); });
   $('#results').classList.add('hidden'); $('#hud').classList.add('hidden');
   $('#lobby').classList.remove('hidden');
@@ -482,11 +490,11 @@ function backToLobby(){
   setTimeout(() => $('#btnStart').focus(), 50);
 }
 function win(){
-  phase = 'done';
+  phase = 'done'; $('#cmd').classList.add('hidden');
   const par = TARGET * 4;
   const stars = playT <= par ? 3 : playT <= par * 1.6 ? 2 : 1;
   $('#stars').textContent = '⭐'.repeat(stars) + '☆'.repeat(3 - stars);
-  $('#resTxt').textContent = 'Kalian mengumpulkan ' + TARGET + ' buah bersama-sama!';
+  $('#resTxt').textContent = (MODE === 'huruf' ? 'Kalian menemukan ' + TARGET + ' huruf bersama-sama!' : 'Kalian mengumpulkan ' + TARGET + ' buah bersama-sama!');
   $('#resPlayers').innerHTML = [...players.values()].sort((a, b) => a.animal - b.animal).map(p => '<span>' + p.emoji + ' ' + p.count + '</span>').join('');
   $('#results').classList.remove('hidden');
   fruits = []; cheerAllT = 0; confT = 0;
@@ -553,6 +561,7 @@ function update(dt){
 
   if(phase === 'play'){
     playT += dt;
+    if(MODE === 'huruf'){ lettersTick(act, dt); } else {
     spawnT -= dt;
     if(spawnT <= 0){
       spawnT = 1.1;
@@ -570,6 +579,7 @@ function update(dt){
         if(holders.length >= needNow) f.hold += dt; else f.hold = Math.max(0, f.hold - dt * 2);
         if(f.hold >= 0.6){ takeBig(f, holders); fruits.splice(i, 1); }
       }
+    }
     }
     updateHud(); sendScoreIfChanged();
     if(team >= TARGET) win();
@@ -598,6 +608,109 @@ function update(dt){
 let lastSentTeam = -1;
 function sendScoreIfChanged(){ if(team !== lastSentTeam){ lastSentTeam = team; sendScore(); } }
 
+/* ---------- Sprite vektor ---------- */
+let MODE = 'fruit', want = '', lastWant = '';
+const SP = {};
+function spr(key, w, h, fn){ if(SP[key]) return SP[key]; const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.translate(w / 2, h / 2); fn(g); return SP[key] = c; }
+function circ(g, x, y, r, c1, c2){
+  const gr = g.createRadialGradient(x - r * .35, y - r * .4, r * .1, x, y, r); gr.addColorStop(0, c1); gr.addColorStop(1, c2);
+  g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.lineWidth = 4; g.strokeStyle = 'rgba(40,20,10,.55)'; g.stroke();
+}
+function tree(g, x, y){
+  g.fillStyle = 'rgba(0,0,0,.2)'; g.beginPath(); g.ellipse(x, y + 62, 70, 16, 0, 0, 7); g.fill();
+  g.fillStyle = '#7a4a24'; rr(g, x - 12, y + 5, 24, 58, 8); g.fill();
+  [[0,-20,62],[-40,10,46],[40,10,46],[0,-52,44]].forEach(c => circ(g, x + c[0], y + c[1], c[2], '#7fe074', '#1f7a3a'));
+}
+const FUR = [['#ffb04d','#e07a10','pt'],['#d9a066','#9a6128','fl'],['#fff0f6','#f2a9cb','lg'],['#b9824f','#7a4c25','rd'],['#ffffff','#cfd6dd','rd'],['#ff8a4d','#d6481a','pt']];
+function animalSprite(i){ return spr('a' + i, 240, 240, g => {
+  const f = FUR[i], c1 = f[0], c2 = f[1], ear = f[2], dark = i === 4 ? '#2b2f36' : c2;
+  g.lineJoin = 'round'; g.lineWidth = 4; g.strokeStyle = 'rgba(40,20,10,.55)';
+  g.save(); g.translate(0, 58); g.scale(1, .88); circ(g, 0, 0, 50, c1, c2); g.restore();
+  [-1, 1].forEach(s => {
+    g.fillStyle = dark; g.beginPath();
+    if(ear === 'pt'){ g.moveTo(s*20, -66); g.lineTo(s*60, -112); g.lineTo(s*66, -40); }
+    else if(ear === 'lg'){ g.ellipse(s*28, -112, 17, 46, s*.15, 0, 7); }
+    else if(ear === 'fl'){ g.ellipse(s*64, -26, 19, 40, s*.3, 0, 7); }
+    else { g.arc(s*52, -66, 21, 0, 7); }
+    g.closePath(); g.fill(); g.stroke();
+    if(ear === 'pt' || ear === 'lg'){ g.fillStyle = '#ffb3c6'; g.beginPath(); if(ear === 'pt'){ g.moveTo(s*28, -64); g.lineTo(s*54, -94); g.lineTo(s*58, -50); } else g.ellipse(s*28, -112, 8, 32, s*.15, 0, 7); g.fill(); }
+  });
+  circ(g, 0, -20, 62, c1, c2);
+  g.fillStyle = '#fff3e0'; g.beginPath(); g.ellipse(0, -2, 30, 22, 0, 0, 7); g.fill();
+  if(i === 4){ g.fillStyle = '#2b2f36'; [-1, 1].forEach(s => { g.beginPath(); g.ellipse(s*25, -30, 15, 19, s*.4, 0, 7); g.fill(); }); }
+  [-1, 1].forEach(s => {
+    g.fillStyle = '#1d1a1a'; g.beginPath(); g.ellipse(s*25, -30, 8, 10, 0, 0, 7); g.fill();
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(s*22, -34, 3.2, 0, 7); g.fill();
+    g.fillStyle = 'rgba(255,110,140,.45)'; g.beginPath(); g.arc(s*44, -6, 9, 0, 7); g.fill();
+  });
+  g.fillStyle = '#2a1a1a'; g.beginPath(); g.ellipse(0, -12, 8, 6, 0, 0, 7); g.fill();
+  g.strokeStyle = '#2a1a1a'; g.lineWidth = 3.5; g.beginPath(); g.moveTo(0, -8); g.lineTo(0, 0); g.moveTo(-12, 4); g.quadraticCurveTo(-6, 10, 0, 0); g.quadraticCurveTo(6, 10, 12, 4); g.stroke();
+}); }
+const FRC = {'🍎':['#ff7b7b','#c8161d'],'🍊':['#ffc15a','#ee7a00'],'🍓':['#ff6f8a','#d41e4a'],'🍒':['#ff5a6e','#a80d28'],'🍐':['#e4f27a','#8bb51f'],'🍑':['#ffc2a0','#ff7e5a'],'🍉':['#7fd66a','#1f8f3a'],'🎃':['#ffb347','#e06a00'],'🍍':['#ffe45c','#e0a800']};
+function fruitSprite(e){ return spr('f' + e, 200, 200, g => {
+  g.lineCap = 'round';
+  if(e === '🍌'){ g.strokeStyle = 'rgba(40,20,10,.55)'; g.lineWidth = 46; g.beginPath(); g.arc(0, -40, 70, .2 * Math.PI, .8 * Math.PI); g.stroke(); g.strokeStyle = '#ffd93b'; g.lineWidth = 36; g.stroke(); return; }
+  if(e === '🍇'){ [[-36,-30],[0,-30],[36,-30],[-18,6],[18,6],[0,42]].forEach(p => circ(g, p[0], p[1], 24, '#c58cff', '#6a2bb8')); g.strokeStyle = '#6b4423'; g.lineWidth = 6; g.beginPath(); g.moveTo(0, -56); g.lineTo(6, -78); g.stroke(); return; }
+  const c = FRC[e] || FRC['🍎'];
+  circ(g, 0, 0, 70, c[0], c[1]);
+  if(e === '🍉'){ g.strokeStyle = 'rgba(16,90,40,.6)'; g.lineWidth = 8; [22, 48].forEach(k => { g.beginPath(); g.ellipse(0, 0, k, 68, 0, 0, 7); g.stroke(); }); }
+  g.fillStyle = 'rgba(255,255,255,.5)'; g.beginPath(); g.ellipse(-26, -30, 14, 24, .6, 0, 7); g.fill();
+  g.strokeStyle = '#6b4423'; g.lineWidth = 6; g.beginPath(); g.moveTo(0, -68); g.lineTo(4, -86); g.stroke();
+  g.fillStyle = '#4cc04a'; g.beginPath(); g.ellipse(18, -82, 18, 8, -.5, 0, 7); g.fill();
+}); }
+
+/* ---------- Mode Huruf ---------- */
+const WORDS = {A:'Ayam',B:'Bola',C:'Cicak',D:'Domba',E:'Es krim',F:'Foto',G:'Gajah',H:'Hati',I:'Ikan',J:'Jeruk',K:'Kucing',L:'Lampu',M:'Mobil',N:'Nanas',O:'Obor',P:'Pisang',R:'Roti',S:'Sapi',T:'Topi',U:'Ular',V:'Vas',W:'Wortel',X:'Xilofon',Y:'Yoyo',Z:'Zebra'};
+function sayNow(t){
+  try{ if(!window.speechSynthesis) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'id-ID'; u.rate = .85; u.pitch = 1.2; speechSynthesis.speak(u); }catch(e){}
+}
+function placeCard(ch){
+  const act = activePlayers();
+  for(let k = 0; k < 80; k++){
+    const x = 130 + Math.random() * (WORLD_W - 260), y = 190 + Math.random() * (WORLD_H - 330);
+    if(act.some(p => Math.hypot(p.x - x, p.y - y) < 190) || fruits.some(f => Math.hypot(f.x - x, f.y - y) < 200)) continue;
+    fruits.push({id: ++fid, x, y, ch, hint: 0, shake: 0, cool: 0, born: T}); return;
+  }
+  fruits.push({id: ++fid, x: 200 + Math.random() * 1200, y: 250 + Math.random() * 500, ch, hint: 0, shake: 0, cool: 0, born: T});
+}
+function newLetterRound(){
+  fruits = []; const L = Object.keys(WORDS), n = team < TARGET / 2 ? 3 : 4;
+  do{ want = L[Math.floor(Math.random() * L.length)]; }while(want === lastWant); lastWant = want;
+  const set = [want]; while(set.length < n){ const c = L[Math.floor(Math.random() * L.length)]; if(!set.includes(c)) set.push(c); }
+  set.sort(() => Math.random() - .5).forEach(placeCard);
+  const el = $('#cmd'); el.innerHTML = 'Cari huruf <b>' + want + '</b><small>' + want + ' untuk ' + WORDS[want] + '</small>'; el.classList.remove('hidden');
+  sayNow('Cari huruf ' + want + '. ' + want + ' untuk ' + WORDS[want]);
+}
+function lettersTick(act, dt){
+  let hit = null;
+  fruits.forEach(f => {
+    f.hint = Math.max(0, f.hint - dt); f.shake = Math.max(0, f.shake - dt); f.cool = Math.max(0, f.cool - dt);
+    if(f.cool > 0) return;
+    const p = act.find(q => Math.hypot(q.x - f.x, q.y - f.y) < 75); if(!p) return;
+    if(f.ch === want) hit = [f, p];
+    else { f.shake = .5; f.cool = 2; tone(260, .25, 'sine', .15, 0, -90); fruits.forEach(g => { if(g.ch === want) g.hint = 3; }); sayNow('Itu huruf ' + f.ch + '. Ayo cari ' + want); }
+  });
+  if(hit){
+    const f = hit[0], p = hit[1]; team += 1; p.count += 1;
+    sfx.big(); sparkles(f.x, f.y, '#ffd35a', 24); sparkles(f.x, f.y, '#ff7ad9', 14); floatText(f.x, f.y - 70, '+1', '#fff'); send(p, {t:'ding'});
+    fruits = [];
+    if(team < TARGET){ sayNow('Betul! ' + want); setTimeout(() => { if(phase === 'play') newLetterRound(); }, 1300); }
+  }
+}
+function drawCard(f){
+  const age = T - f.born, s = age < .35 ? easeOutBack(Math.max(0, age) / .35) : 1, bob = Math.sin(T * 3 + f.id) * 5, sx = f.shake > 0 ? Math.sin(T * 50) * 10 : 0;
+  ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.beginPath(); ctx.ellipse(f.x, f.y + 74, 52 * s, 10 * s, 0, 0, 7); ctx.fill();
+  ctx.save(); ctx.translate(f.x + sx, f.y + bob); ctx.scale(s, s);
+  const col = 'hsl(' + ((f.ch.charCodeAt(0) * 47) % 360) + ',70%,52%)';
+  if(f.hint > 0){ ctx.shadowColor = '#fff36a'; ctx.shadowBlur = 30 + Math.sin(T * 10) * 12; }
+  const gr = ctx.createLinearGradient(0, -62, 0, 62); gr.addColorStop(0, '#fff'); gr.addColorStop(1, '#ffe9c2');
+  ctx.fillStyle = gr; rr(ctx, -58, -62, 116, 124, 22); ctx.fill(); ctx.shadowBlur = 0;
+  ctx.lineWidth = 8; ctx.strokeStyle = col; ctx.stroke();
+  ctx.fillStyle = col; ctx.font = '900 74px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(f.ch + f.ch.toLowerCase(), 0, -4);
+  ctx.restore();
+}
+
 /* ---------- Gambar ---------- */
 function easeOutBack(t){ const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); }
 function rr(g, x, y, w, h, r){
@@ -606,14 +719,14 @@ function rr(g, x, y, w, h, r){
   g.quadraticCurveTo(x, y+h, x, y+h-r); g.lineTo(x, y+r); g.quadraticCurveTo(x, y, x+r, y); g.closePath();
 }
 function drawFruit(f){
+  if(f.ch){ drawCard(f); return; }
   const age = T - f.born;
   const s = age < 0.35 ? easeOutBack(Math.max(0, age) / 0.35) : 1;
   const bob = Math.sin(T * 3 + f.id) * 6;
   ctx.fillStyle = 'rgba(0,0,0,.2)';
   ctx.beginPath(); ctx.ellipse(f.x, f.y + (f.big ? 56 : 30), (f.big ? 56 : 28) * s, (f.big ? 14 : 8) * s, 0, 0, 7); ctx.fill();
   ctx.save(); ctx.translate(f.x, f.y + bob); ctx.scale(s, s);
-  ctx.font = (f.big ? 130 : 62) + 'px ' + EF; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(f.e, 0, 0);
+  const sz = f.big ? 190 : 92; ctx.drawImage(fruitSprite(f.e), -sz / 2, -sz / 2, sz, sz);
   ctx.restore();
   if(f.big){
     ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.setLineDash([12, 12]);
@@ -623,7 +736,7 @@ function drawFruit(f){
       ctx.beginPath(); ctx.arc(f.x, f.y, 100, -Math.PI / 2, -Math.PI / 2 + 6.283 * Math.min(1, f.hold / 0.6)); ctx.stroke();
     }
     if(f.holders < needNow){
-      ctx.font = (50 + Math.sin(T * 6) * 4) + 'px ' + EF;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = (50 + Math.sin(T * 6) * 4) + 'px ' + EF;
       ctx.fillText(needNow > 1 ? '👫' : '👆', f.x, f.y - 128);
     }
   }
@@ -635,17 +748,16 @@ function drawPlayer(p){
   const rot = p.moving ? Math.sin(p.walk * 11) * 0.12 : (p.cheerT > 0 ? Math.sin(T * 30) * 0.15 : 0);
   const sh = 1 - Math.min(0.5, -jump / 140);
   ctx.fillStyle = 'rgba(0,0,0,.25)';
-  ctx.beginPath(); ctx.ellipse(p.x, p.y + 40, 36 * sh, 10 * sh, 0, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(p.x, p.y + 50, 36 * sh, 10 * sh, 0, 0, 7); ctx.fill();
   ctx.save(); ctx.translate(p.x, p.y + bob + jump); ctx.rotate(rot);
-  ctx.font = '88px ' + EF; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.globalAlpha = p.dc ? 0.45 : 1;
-  ctx.fillText(p.emoji, 0, 0);
+  ctx.drawImage(animalSprite(p.animal), -80, -92, 160, 160);
   ctx.restore();
   ctx.globalAlpha = 1;
   ctx.font = 'bold 24px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const w = ctx.measureText(p.name).width + 28;
-  ctx.fillStyle = p.color; rr(ctx, p.x - w / 2, p.y + 56, w, 34, 17); ctx.fill();
-  ctx.fillStyle = '#fff'; ctx.fillText(p.name, p.x, p.y + 74);
+  ctx.fillStyle = p.color; rr(ctx, p.x - w / 2, p.y + 72, w, 34, 17); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.fillText(p.name, p.x, p.y + 89);
   if(p.dc){ ctx.font = '38px ' + EF; ctx.fillText('💤', p.x + 44, p.y - 54); }
 }
 function draw(){
